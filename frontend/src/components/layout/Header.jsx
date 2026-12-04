@@ -6,6 +6,8 @@ import {
   Clock3,
   History,
   LogOut,
+  Moon,
+  Sun,
   PanelLeftOpen,
   Settings,
   UserRound,
@@ -73,7 +75,7 @@ const badgeClass = {
   danger: 'bg-rose-50 text-rose-700 border-rose-100 shadow-rose-100/60',
 };
 
-const Header = ({ sidebarCollapsed = false, onToggleSidebar }) => {
+const Header = ({ sidebarCollapsed = false, onToggleSidebar, theme = 'light', onToggleTheme }) => {
   const [profile, setProfile] = useState(null);
   const [partnerStats, setPartnerStats] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -195,6 +197,10 @@ const Header = ({ sidebarCollapsed = false, onToggleSidebar }) => {
 
           {showQuickServicePrice && <ServiceQuickPrice />}
           {role !== 'partner' && <NotificationBell />}
+
+          <button type="button" onClick={onToggleTheme} aria-label={theme === 'dark' ? 'Увімкнути світлу тему' : 'Увімкнути темну тему'} title={theme === 'dark' ? 'Світла тема' : 'Темна тема'} aria-pressed={theme === 'dark'} className="vm-theme-toggle inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2" >
+            {theme === 'dark' ? <Sun size={19} aria-hidden="true" /> : <Moon size={19} aria-hidden="true" />}
+          </button>
 
           <div ref={profileMenuRef} className="relative shrink-0">
             <button

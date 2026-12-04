@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { readTheme, nextTheme, storeTheme, WORKSPACE_THEME_KEY } from '../src/utils/workspaceTheme.js';
+
+test('light is the default; dark preference is persisted and reversible', () => {
+  const values = new Map();
+  const storage = { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) };
+  assert.equal(readTheme(storage), 'light');
+  storeTheme(nextTheme(readTheme(storage)), storage);
+  assert.equal(values.get(WORKSPACE_THEME_KEY), 'dark');
+  assert.equal(readTheme(storage), 'dark');
+  storeTheme(nextTheme(readTheme(storage)), storage);
+  assert.equal(readTheme(storage), 'light');
+  values.set(WORKSPACE_THEME_KEY, 'invalid');
+  assert.equal(readTheme(storage), 'light');
+});
+
+test('storage failures do not prevent rendering', () => {
+  const storage = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
+  assert.equal(readTheme(storage), 'light');
+  assert.doesNotThrow(() => storeTheme('dark', storage));
+});
+
+test('night styles are workspace-only and screen-only', () => {
+  const css = fs.readFileSync(new URL('../src/styles/sky-glass-dark.css', import.meta.url), 'utf8');
+  assert.match(css, /@media screen/);
+  assert.match(css, /body:has\(\.vm-main-layout\[data-vm-theme="dark"\]\)/);
+  assert.doesNotMatch(css, /filter:\s*invert/);
+  const layout = fs.readFileSync(new URL('../src/components/layout/MainLayout.jsx', import.meta.url), 'utf8');
+  const header = fs.readFileSync(new URL('../src/components/layout/Header.jsx', import.meta.url), 'utf8');
+  assert.match(layout, /data-vm-theme=\{theme\}/);
+  assert.match(header, /onClick=\{onToggleTheme\}/);
+  assert.match(header, /aria-pressed=\{theme === 'dark'\}/);
+});

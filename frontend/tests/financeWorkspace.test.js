@@ -30,3 +30,13 @@ test('finance supports multi-entity allocations, corrections and accountant expo
   assert.match(financeSource, /виплата зарплати/i);
   assert.match(financeSource, /постачальник|supplier/i);
 });
+
+test('visit assignments are searched and paginated independently from finance summary', () => {
+  assert.match(financeSource, /\/api\/finance\/visit-assignments\//);
+  assert.match(financeSource, /date_from/);
+  assert.match(financeSource, /date_to/);
+  assert.match(financeSource, /5 на сторінці/);
+  assert.match(financeSource, /Попередня сторінка/);
+  assert.match(financeSource, /Наступна сторінка/);
+  assert.doesNotMatch(financeSource, /data\.recent_visits\.map/);
+});

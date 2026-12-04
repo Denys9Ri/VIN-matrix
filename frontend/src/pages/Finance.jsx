@@ -8,6 +8,8 @@ import {
   CalendarDays,
   Check,
   ChevronRight,
+  ChevronLeft,
+  Search,
   CircleDollarSign,
   Download,
   FileSpreadsheet,
@@ -322,12 +324,7 @@ function Finance() {
         </div>
       </section>
 
-      <section className="mt-6 rounded-[30px] border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-100 p-5"><p className="text-[10px] font-black uppercase tracking-[0.15em] text-orange-600">Коли запчастини й роботи проходять через різні юрособи</p><h2 className="mt-1 text-xl font-black text-slate-950">Розподіл замовлень по ФОП / ТОВ</h2><p className="mt-1 text-xs font-semibold text-slate-500">Для одного ФОП нічого вибирати не треба — він підставляється автоматично. Для кількох можна окремо призначити запчастини та роботи.</p></div>
-        <div className="divide-y divide-slate-100">
-          {(data?.recent_visits || []).length ? data.recent_visits.map((visit) => <VisitAssignmentRow key={visit.visit_id} visit={visit} entities={entities} onSaved={load} />) : <div className="p-8 text-center text-sm font-bold text-slate-400">Замовлень ще немає.</div>}
-        </div>
-      </section>
+      <VisitAssignmentList entities={entities} onSaved={load} />
 
       <section className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
         <div className="rounded-[30px] border border-slate-200 bg-white p-5 shadow-sm">
@@ -348,36 +345,120 @@ function Finance() {
   );
 }
 
+function VisitAssignmentList({ entities, onSaved }) {
+  const [draft, setDraft] = useState({ q: '', date_from: '', date_to: '' });
+  const [filters, setFilters] = useState({ q: '', date_from: '', date_to: '' });
+  const [page, setPage] = useState(1);
+  const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
+  const [filterError, setFilterError] = useState('');
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+    setLoading(true);
+    setError('');
+    const params = new URLSearchParams({ page: String(page) });
+    Object.entries(filters).forEach(([key, value]) => { if (value) params.set(key, value); });
+    api.get(`/api/finance/visit-assignments/?${params.toString()}`, { signal: controller.signal })
+      .then(({ data }) => {
+        if (!active) return;
+        setResult(data);
+        if (data.page !== page) setPage(data.page);
+      })
+      .catch(() => { if (active) setError('Не вдалося завантажити замовлення.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; controller.abort(); };
+  }, [filters, page, retry]);
+
+  const update = (key, value) => setDraft(prev => ({ ...prev, [key]: value }));
+  const apply = (event) => {
+    event.preventDefault();
+    if (draft.date_from && draft.date_to && draft.date_from > draft.date_to) {
+      setFilterError('Дата «До» має бути не раніше дати «Від».');
+      return;
+    }
+    setFilterError('');
+    setPage(1);
+    setFilters({ ...draft, q: draft.q.trim() });
+  };
+  const reset = () => {
+    const empty = { q: '', date_from: '', date_to: '' };
+    setDraft(empty); setFilters(empty); setPage(1); setFilterError('');
+  };
+  const count = result?.count || 0;
+  const current = result?.page || 1;
+  const pages = result?.pages || 1;
+  const size = result?.page_size || 5;
+  const first = count ? (current - 1) * size + 1 : 0;
+  const last = Math.min(current * size, count);
+  return (
+    <section className="mt-6 rounded-[30px] border border-slate-200 bg-white shadow-sm" aria-label="Розподіл замовлень по ФОП / ТОВ">
+      <div className="border-b border-slate-100 p-4 md:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div><p className="text-[10px] font-bold uppercase tracking-wider text-sky-700">Запчастини та роботи</p><h2 className="mt-1 text-xl font-extrabold text-slate-950">Розподіл замовлень по ФОП / ТОВ</h2><p className="mt-1 text-xs font-medium text-slate-600">Для одного ФОП розподіл автоматичний. Для кількох можна призначити запчастини та роботи окремо.</p></div>
+          <span className="rounded-full bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-800">{loading ? 'Завантаження…' : error ? 'Замовлення' : `Знайдено: ${count}`}</span>
+        </div>
+        <form onSubmit={apply} className="mt-4 grid grid-cols-1 gap-3 rounded-2xl border border-slate-100 bg-slate-50 p-3 sm:grid-cols-2 xl:grid-cols-[minmax(200px,1fr)_minmax(130px,170px)_minmax(130px,170px)_auto] xl:items-end">
+          <Field label="Пошук замовлення"><div className="relative"><Search size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/><input value={draft.q} onChange={e => update('q', e.target.value)} maxLength={100} placeholder="№, клієнт, телефон, авто або VIN" className={inputClass + ' pl-9'}/></div></Field>
+          <Field label="Дата створення · від"><input type="date" value={draft.date_from} max={draft.date_to || undefined} onChange={e => update('date_from', e.target.value)} className={inputClass}/></Field>
+          <Field label="Дата створення · до"><input type="date" value={draft.date_to} min={draft.date_from || undefined} onChange={e => update('date_to', e.target.value)} className={inputClass}/></Field>
+          <div className="flex flex-wrap items-center gap-2"><button type="submit" className="min-h-[44px] rounded-2xl bg-blue-600 px-4 text-xs font-bold text-white hover:bg-blue-700">Знайти</button><button type="button" onClick={reset} className="min-h-[44px] rounded-2xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600">Скинути</button></div>
+        </form>
+        {filterError && <p role="alert" className="mt-2 text-xs text-rose-700">{filterError}</p>}
+        <p className="mt-2 text-xs text-slate-500">За замовчуванням — усі дати, найновіші першими. Фільтр не змінює фінансові підсумки.</p>
+      </div>
+      <div className="divide-y divide-slate-100" aria-busy={loading}>
+        {loading ? <div className="flex min-h-32 items-center justify-center gap-2 text-sm text-slate-500"><Loader2 size={18} className="animate-spin"/> Завантаження замовлень…</div> : error ? <div role="alert" className="p-6 text-center text-sm text-rose-700">{error} <button type="button" className="ml-2 font-bold underline" onClick={() => setRetry(v => v + 1)}>Повторити</button></div> : result?.results?.length ? result.results.map(visit => <VisitAssignmentRow key={visit.visit_id} visit={visit} entities={entities} onSaved={(updated) => { setResult(prev => prev ? { ...prev, results: prev.results.map(row => row.visit_id === updated.visit_id ? updated : row) } : prev); onSaved?.(); }} />) : <div className="p-8 text-center text-sm font-medium text-slate-500">Замовлень за цими фільтрами немає.</div>}
+      </div>
+      {!error && result && <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 p-4 md:px-5">
+        <p className="text-xs font-semibold text-slate-600" aria-live="polite">Показано {first}–{last} із {count} · 5 на сторінці</p>
+        <nav aria-label="Сторінки замовлень" className="flex items-center gap-2">
+          <button type="button" aria-label="Попередня сторінка" disabled={loading || current <= 1} onClick={() => setPage(current - 1)} className="flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 disabled:opacity-40"><ChevronLeft size={16}/> Назад</button>
+          <span className="whitespace-nowrap px-1 text-xs font-semibold text-slate-700">{current} / {pages}</span>
+          <button type="button" aria-label="Наступна сторінка" disabled={loading || current >= pages} onClick={() => setPage(current + 1)} className="flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 disabled:opacity-40">Далі <ChevronRight size={16}/></button>
+        </nav>
+      </div>}
+    </section>
+  );
+}
+
 function VisitAssignmentRow({ visit, entities, onSaved }) {
   const [partsId, setPartsId] = useState(String(visit.parts_legal_entity_id || ''));
   const [servicesId, setServicesId] = useState(String(visit.services_legal_entity_id || ''));
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const activeEntities = entities.filter((item) => item.is_active);
 
   const save = async () => {
     if (!partsId || !servicesId) return;
     setSaving(true);
+    setSaveError('');
     try {
-      await api.patch(`/api/finance/visit/${visit.visit_id}/assignment/`, {
+      const response = await api.patch(`/api/finance/visit/${visit.visit_id}/assignment/`, {
         parts_legal_entity_id: Number(partsId),
         services_legal_entity_id: Number(servicesId),
         reason: 'Коригування розподілу замовлення',
       });
       setSaved(true);
       window.setTimeout(() => setSaved(false), 1600);
-      onSaved?.();
+      onSaved?.(response.data);
+    } catch {
+      setSaveError('Не вдалося зберегти розподіл. Спробуйте ще раз.');
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div className="grid grid-cols-1 gap-3 p-4 md:grid-cols-[minmax(220px,1fr)_minmax(180px,0.7fr)_minmax(180px,0.7fr)_auto] md:items-end md:p-5">
-      <div><p className="text-sm font-black text-slate-950">№{visit.visit_id} · {visit.client || visit.plate || 'Замовлення'}</p><p className="mt-1 text-[10px] font-semibold text-slate-400">{visit.plate || 'Без авто'} · запчастини {money(visit.parts_total)} · роботи {money(visit.services_total)}</p></div>
+    <div className="grid grid-cols-1 gap-3 p-4 md:grid-cols-2 xl:grid-cols-[minmax(200px,1fr)_minmax(150px,0.7fr)_minmax(150px,0.7fr)_auto] xl:items-end md:p-5">
+      <div><p className="text-sm font-black text-slate-950">№{visit.visit_id} · {visit.client || visit.plate || 'Замовлення'}</p><p className="mt-1 text-[10px] font-semibold text-slate-400">{visit.plate || 'Без авто'} · запчастини {money(visit.parts_total)} · роботи {money(visit.services_total)}</p>{visit.created_at && <p className="mt-1 text-xs text-slate-500">Створено: {new Date(visit.created_at).toLocaleDateString('uk-UA')}</p>}</div>
       <Field label="Запчастини"><select value={partsId} onChange={(event) => setPartsId(event.target.value)} className={inputClass}>{activeEntities.map((entity) => <option key={entity.id} value={entity.id}>{entity.name}</option>)}</select></Field>
       <Field label="Роботи"><select value={servicesId} onChange={(event) => setServicesId(event.target.value)} className={inputClass}>{activeEntities.map((entity) => <option key={entity.id} value={entity.id}>{entity.name}</option>)}</select></Field>
-      <button type="button" disabled={saving} onClick={save} className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl px-4 text-xs font-black uppercase text-white disabled:opacity-50 ${saved ? 'bg-emerald-600' : 'bg-blue-600 hover:bg-blue-700'}`}>{saving ? <Loader2 size={15} className="animate-spin" /> : saved ? <Check size={15} /> : <Save size={15} />}{saved ? 'Збережено' : 'Зберегти'}</button>
+      <button type="button" disabled={saving || !partsId || !servicesId} onClick={save} className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl px-4 text-xs font-black uppercase text-white disabled:opacity-50 ${saved ? 'bg-emerald-600' : 'bg-blue-600 hover:bg-blue-700'}`}>{saving ? <Loader2 size={15} className="animate-spin" /> : saved ? <Check size={15} /> : <Save size={15} />}{saved ? 'Збережено' : 'Зберегти'}</button>
+      {saveError && <p role="alert" className="text-xs font-semibold text-rose-700 md:col-span-2 xl:col-span-4">{saveError}</p>}
     </div>
   );
 }

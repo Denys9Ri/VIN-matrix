@@ -1,8 +1,10 @@
 import csv
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
+from django.core.paginator import Paginator
 from django.db import transaction
+from django.db.models import Q
 from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import status
@@ -446,6 +448,44 @@ class ManualTransactionDetailView(ManualTransactionListCreateView):
         item.delete()
         record_change(company, request.user, 'manual_transaction', item_id, FinanceChangeLog.ACTION_DELETE, before=before, after={}, reason=request.data.get('reason') or 'Видалення операції')
         return Response({'ok': True})
+
+
+class VisitAssignmentListView(FinanceAccessAPIView):
+    def get(self, request):
+        company = ensure_finance_company(request.user)
+        bootstrap_company_finance(company, request.user)
+        params = request.query_params
+        visits = Visit.objects.filter(company=company)
+        dates = {}
+        for key in ('date_from', 'date_to'):
+            raw = params.get(key)
+            if raw:
+                try:
+                    dates[key] = date.fromisoformat(raw)
+                except ValueError:
+                    raise ValidationError({key: 'Некоректна дата.'})
+        if dates.get('date_from') and dates.get('date_to') and dates['date_from'] > dates['date_to']:
+            raise ValidationError({'date_to': 'Кінцева дата має бути не раніше початкової.'})
+        if dates.get('date_from'):
+            visits = visits.filter(created_at__date__gte=dates['date_from'])
+        if dates.get('date_to'):
+            visits = visits.filter(created_at__date__lte=dates['date_to'])
+        query = (params.get('q') or '').strip()[:100]
+        if query:
+            match = Q(client__icontains=query) | Q(plate__icontains=query) | Q(phone__icontains=query) | Q(vin_code__icontains=query)
+            number = query.removeprefix('№').strip()
+            if number.isascii() and number.isdecimal() and len(number) <= 18:
+                match |= Q(pk=int(number))
+            visits = visits.filter(match)
+        visits = visits.order_by('-created_at', '-id').prefetch_related('parts', 'services')
+        page = Paginator(visits, 5).get_page(params.get('page') or 1)
+        return Response({
+            'results': [visit_assignment_payload(company, visit) for visit in page.object_list],
+            'count': page.paginator.count,
+            'page': page.number,
+            'pages': page.paginator.num_pages,
+            'page_size': 5,
+        })
 
 
 class VisitAssignmentView(FinanceAccessAPIView):

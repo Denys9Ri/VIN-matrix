@@ -384,6 +384,7 @@ def visit_assignment_payload(company, visit):
         'phone': visit.phone or '',
         'plate': visit.plate or '',
         'status': visit.status or '',
+        'created_at': iso_datetime(visit.created_at),
         'updated_at': iso_datetime(visit.updated_at),
         'parts_total': number(parts_total),
         'services_total': number(services_total),

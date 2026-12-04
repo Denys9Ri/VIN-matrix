@@ -1782,17 +1782,26 @@ function ConfirmActionModal({ dialog, onClose }) {
 
 function LabeledInput({label,value,onChange,type='text',required,hint,onBlur}){
   const isDateTime = type === 'date' || type === 'time';
+  const field = (
+    <input
+      required={required}
+      type={type}
+      value={value||''}
+      onBlur={onBlur}
+      onChange={(e)=>onChange(e.target.value)}
+      className={isDateTime
+        ? 'vm-visit-native-date-time'
+        : 'w-full min-w-0 max-w-full min-h-[46px] bg-white border-2 border-slate-200 rounded-xl py-3 px-3 text-sm font-extrabold text-slate-800 outline-none focus:border-blue-500 focus:bg-white transition'}
+    />
+  );
   return (
     <label className="block min-w-0">
       <span className="text-[11px] font-black uppercase text-slate-500 ml-1 block mb-1.5">{label}</span>
-      <input
-        required={required}
-        type={type}
-        value={value||''}
-        onBlur={onBlur}
-        onChange={(e)=>onChange(e.target.value)}
-        className={`w-full min-w-0 max-w-full min-h-[46px] bg-white border-2 border-slate-200 rounded-xl py-3 px-3 text-sm font-extrabold text-slate-800 outline-none focus:border-blue-500 focus:bg-white transition${isDateTime ? ' vm-visit-native-date-time' : ''}`}
-      />
+      {isDateTime ? (
+        <span className="vm-visit-date-time-field bg-white border-2 border-slate-200 rounded-xl text-sm font-extrabold text-slate-800 transition">
+          {field}
+        </span>
+      ) : field}
       {hint&&<span className="text-[11px] font-black text-emerald-600 ml-1 mt-1 block">{hint}</span>}
     </label>
   );

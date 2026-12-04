@@ -11,12 +11,16 @@ test('new visit and reschedule date/time rows stack on narrow screens', () => {
   assert.match(styles, /@media \(max-width: 639px\)\s*\{\s*\.vm-visit-date-time\s*\{\s*grid-template-columns: minmax\(0, 1fr\)/);
 });
 
-test('native visit date/time inputs are constrained without replacing the picker', () => {
+test('native date/time pickers use a bounded ordinary wrapper with no native padding or border', () => {
   const helper = visits.slice(visits.indexOf('function LabeledInput('), visits.indexOf('function LabeledSelect('));
   assert.match(helper, /type === 'date' \|\| type === 'time'/);
   assert.match(helper, /type=\{type\}/);
-  assert.match(helper, /vm-visit-native-date-time/);
-  assert.match(styles, /\.vm-visit-native-date-time\s*\{[^}]*width: 100%;[^}]*min-width: 0;[^}]*max-width: 100%;/);
+  assert.match(helper, /value=\{value\|\|''\}/);
+  assert.match(helper, /onChange=\{\(e\)=>onChange\(e.target.value\)\}/);
+  assert.match(helper, /vm-visit-date-time-field[^"]*">\s*\{field\}/);
+  assert.match(styles, /\.vm-visit-date-time-field\s*\{[^}]*width: 100%;[^}]*min-width: 0;[^}]*max-width: 100%;[^}]*overflow: hidden;/);
+  assert.match(styles, /\.vm-visit-date-time-field \.vm-visit-native-date-time\s*\{[^}]*appearance: none;[^}]*width: 100%;[^}]*min-width: 0;[^}]*max-width: 100%;[^}]*padding: 0 !important;[^}]*border: 0 !important;/);
   assert.match(styles, /::-webkit-date-and-time-value/);
-  assert.match(styles, /\.vm-visit-native-date-time\s*\{\s*font-size: 16px;/);
+  assert.match(styles, /\.vm-visit-date-time-field:focus-within/);
+  assert.match(styles, /\.vm-visit-date-time-field\s*\{\s*min-height: 48px;\s*font-size: 16px;/);
 });

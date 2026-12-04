@@ -324,7 +324,7 @@ function Finance() {
         </div>
       </section>
 
-      <VisitAssignmentList entities={entities} onSaved={load} />
+      <VisitAssignmentList entities={entities} onSaved={load} recentVisits={data?.recent_visits} />
 
       <section className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
         <div className="rounded-[30px] border border-slate-200 bg-white p-5 shadow-sm">
@@ -345,7 +345,7 @@ function Finance() {
   );
 }
 
-function VisitAssignmentList({ entities, onSaved }) {
+function VisitAssignmentList({ entities, onSaved, recentVisits }) {
   const [draft, setDraft] = useState({ q: '', date_from: '', date_to: '' });
   const [filters, setFilters] = useState({ q: '', date_from: '', date_to: '' });
   const [page, setPage] = useState(1);
@@ -354,21 +354,40 @@ function VisitAssignmentList({ entities, onSaved }) {
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const [filterError, setFilterError] = useState('');
+  const [fallback, setFallback] = useState(false);
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
     setLoading(true);
     setError('');
+    setFallback(false);
     const params = new URLSearchParams({ page: String(page) });
     Object.entries(filters).forEach(([key, value]) => { if (value) params.set(key, value); });
-    api.get(`/api/finance/visit-assignments/?${params.toString()}`, { signal: controller.signal })
-      .then(({ data }) => {
-        if (!active) return;
-        setResult(data);
-        if (data.page !== page) setPage(data.page);
-      })
-      .catch(() => { if (active) setError('Не вдалося завантажити замовлення.'); })
-      .finally(() => { if (active) setLoading(false); });
+    const validate = (data) => {
+      if (!Array.isArray(data?.results) || !Number.isInteger(data?.page) || !Number.isInteger(data?.count) || !Number.isInteger(data?.pages)) throw new Error('Invalid assignment response');
+      return data;
+    };
+    const fetchPage = async () => {
+      try {
+        return validate((await api.get(`/api/finance/visit-assignments/?${params.toString()}`, { signal: controller.signal, timeout: 15000 })).data);
+      } catch (err) {
+        if (controller.signal.aborted || [401, 403].includes(err?.response?.status)) throw err;
+        params.set('assignments', '1');
+        return validate((await api.get(`/api/finance/summary/?${params.toString()}`, { signal: controller.signal, timeout: 15000 })).data);
+      }
+    };
+    fetchPage().then(data => {
+      if (!active) return;
+      setResult(data);
+      if (data.page !== page) setPage(data.page);
+    }).catch(err => {
+      if (!active) return;
+      if ([401, 403].includes(err?.response?.status)) {
+        setError('Немає доступу до розподілу замовлень. Увійдіть повторно або перевірте права доступу.');
+      } else {
+        setFallback(true);
+      }
+    }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; controller.abort(); };
   }, [filters, page, retry]);
 
@@ -387,10 +406,26 @@ function VisitAssignmentList({ entities, onSaved }) {
     const empty = { q: '', date_from: '', date_to: '' };
     setDraft(empty); setFilters(empty); setPage(1); setFilterError('');
   };
-  const count = result?.count || 0;
-  const current = result?.page || 1;
-  const pages = result?.pages || 1;
-  const size = result?.page_size || 5;
+  const backupResult = useMemo(() => {
+    const needle = filters.q.trim().toLocaleLowerCase('uk-UA');
+    const matching = (Array.isArray(recentVisits) ? recentVisits : []).filter(row => {
+      const date = row.created_at ? new Date(row.created_at) : null;
+      const day = date && !Number.isNaN(date.getTime()) ? new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date) : '';
+      if ((filters.date_from || filters.date_to) && !day) return false;
+      if (filters.date_from && day < filters.date_from) return false;
+      if (filters.date_to && day > filters.date_to) return false;
+      if (!needle) return true;
+      return [String(row.visit_id), `№${row.visit_id}`, row.client, row.phone, row.plate, row.vin_code].some(value => String(value || '').toLocaleLowerCase('uk-UA').includes(needle));
+    });
+    const pages = Math.max(1, Math.ceil(matching.length / 5));
+    const current = Math.min(Math.max(page, 1), pages);
+    return { results: matching.slice((current - 1) * 5, current * 5), count: matching.length, page: current, pages, page_size: 5 };
+  }, [recentVisits, filters, page]);
+  const shown = fallback ? backupResult : result;
+  const count = shown?.count || 0;
+  const current = shown?.page || 1;
+  const pages = shown?.pages || 1;
+  const size = shown?.page_size || 5;
   const first = count ? (current - 1) * size + 1 : 0;
   const last = Math.min(current * size, count);
   return (
@@ -407,12 +442,13 @@ function VisitAssignmentList({ entities, onSaved }) {
           <div className="flex flex-wrap items-center gap-2"><button type="submit" className="min-h-[44px] rounded-2xl bg-blue-600 px-4 text-xs font-bold text-white hover:bg-blue-700">Знайти</button><button type="button" onClick={reset} className="min-h-[44px] rounded-2xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600">Скинути</button></div>
         </form>
         {filterError && <p role="alert" className="mt-2 text-xs text-rose-700">{filterError}</p>}
+        {fallback && <div role="status" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Повний список тимчасово недоступний. Показуємо лише останні доступні замовлення з фінансового підсумку; пошук і дати можуть не охоплювати всю історію. <button type="button" className="font-bold underline" onClick={() => setRetry(v => v + 1)}>Оновити повний список</button></div>}
         <p className="mt-2 text-xs text-slate-500">За замовчуванням — усі дати, найновіші першими. Фільтр не змінює фінансові підсумки.</p>
       </div>
       <div className="divide-y divide-slate-100" aria-busy={loading}>
-        {loading ? <div className="flex min-h-32 items-center justify-center gap-2 text-sm text-slate-500"><Loader2 size={18} className="animate-spin"/> Завантаження замовлень…</div> : error ? <div role="alert" className="p-6 text-center text-sm text-rose-700">{error} <button type="button" className="ml-2 font-bold underline" onClick={() => setRetry(v => v + 1)}>Повторити</button></div> : result?.results?.length ? result.results.map(visit => <VisitAssignmentRow key={visit.visit_id} visit={visit} entities={entities} onSaved={(updated) => { setResult(prev => prev ? { ...prev, results: prev.results.map(row => row.visit_id === updated.visit_id ? updated : row) } : prev); onSaved?.(); }} />) : <div className="p-8 text-center text-sm font-medium text-slate-500">Замовлень за цими фільтрами немає.</div>}
+        {loading ? <div className="flex min-h-32 items-center justify-center gap-2 text-sm text-slate-500"><Loader2 size={18} className="animate-spin"/> Завантаження замовлень…</div> : error ? <div role="alert" className="p-6 text-center text-sm text-rose-700">{error} <button type="button" className="ml-2 font-bold underline" onClick={() => setRetry(v => v + 1)}>Повторити</button></div> : shown?.results?.length ? shown.results.map(visit => <VisitAssignmentRow key={visit.visit_id} visit={visit} entities={entities} onSaved={(updated) => { setResult(prev => prev ? { ...prev, results: prev.results.map(row => row.visit_id === updated.visit_id ? updated : row) } : prev); onSaved?.(); }} />) : <div className="p-8 text-center text-sm font-medium text-slate-500">Замовлень за цими фільтрами немає.</div>}
       </div>
-      {!error && result && <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 p-4 md:px-5">
+      {!error && shown && <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 p-4 md:px-5">
         <p className="text-xs font-semibold text-slate-600" aria-live="polite">Показано {first}–{last} із {count} · 5 на сторінці</p>
         <nav aria-label="Сторінки замовлень" className="flex items-center gap-2">
           <button type="button" aria-label="Попередня сторінка" disabled={loading || current <= 1} onClick={() => setPage(current - 1)} className="flex min-h-[40px] items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 disabled:opacity-40"><ChevronLeft size={16}/> Назад</button>

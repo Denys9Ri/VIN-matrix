@@ -15,3 +15,4 @@ google-auth>=2.29,<3
 
 django-jazzmin
 playwright==1.65.3
+reportlab>=4.4,<5

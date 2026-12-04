@@ -1,4 +1,5 @@
 import hashlib
+from unittest.mock import patch
 from io import BytesIO
 
 from PIL import Image
@@ -211,6 +212,27 @@ class VisitAcceptancePhotoTests(TestCase):
         self.assertEqual(len(allowed.data), 1)
         self.assertEqual(allowed.data[0]['visit_id'], self.visit.id)
         self.assertEqual(mechanic_client.get(upload.data['file_endpoint']).status_code, 200)
+
+    def test_acceptance_pdf_download_survives_unavailable_chromium(self):
+        self.assertEqual(self.upload_photo('damages').status_code, 201)
+        self.assertEqual(self.complete_act().status_code, 200)
+        endpoint = f'/api/visit-acceptance-act/document/{self.visit.id}/'
+        with patch.dict('os.environ', {'ACCEPTANCE_PDF_RENDERER': 'chromium'}):
+            with patch('apps.crm.acceptance_pdf._render_chromium', side_effect=RuntimeError('Browser unavailable')):
+                response = self.client.get(endpoint, {'download': 'pdf'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'application/pdf')
+        self.assertTrue(response.content.startswith(b'%PDF-'))
+        self.assertIn('attachment', response['Content-Disposition'])
+        self.assertIn('no-store', response['Cache-Control'])
+        preview = self.client.get(endpoint)
+        self.assertEqual(preview.status_code, 200)
+        self.assertIn('Акт приймання автомобіля', preview.content.decode('utf-8'))
+        outsider = User.objects.create_user(username='pdf-outsider')
+        Company.objects.create(name='Other PDF STO', owner=outsider)
+        other = APIClient()
+        other.force_authenticate(outsider)
+        self.assertEqual(other.get(endpoint, {'download': 'pdf'}).status_code, 404)
 
     def test_completed_act_is_immutable_until_owner_opens_audited_correction(self):
         upload = self.upload_photo('damages')

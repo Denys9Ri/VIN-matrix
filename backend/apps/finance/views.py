@@ -140,6 +140,9 @@ def serialize_manual_transaction(item):
 class FinanceSummaryView(FinanceAccessAPIView):
     def get(self, request):
         company = ensure_finance_company(request.user)
+        if request.query_params.get('assignments') == '1':
+            bootstrap_company_finance(company, request.user)
+            return Response(visit_assignment_page(company, request.query_params))
         bounds = period_bounds(
             request.query_params.get('period') or '30d',
             request.query_params.get('date_from'),
@@ -450,42 +453,45 @@ class ManualTransactionDetailView(ManualTransactionListCreateView):
         return Response({'ok': True})
 
 
+def visit_assignment_page(company, params):
+    visits = Visit.objects.filter(company=company)
+    dates = {}
+    for key in ('date_from', 'date_to'):
+        raw = params.get(key)
+        if raw:
+            try:
+                dates[key] = date.fromisoformat(raw)
+            except ValueError:
+                raise ValidationError({key: 'Некоректна дата.'})
+    if dates.get('date_from') and dates.get('date_to') and dates['date_from'] > dates['date_to']:
+        raise ValidationError({'date_to': 'Кінцева дата має бути не раніше початкової.'})
+    if dates.get('date_from'):
+        visits = visits.filter(created_at__date__gte=dates['date_from'])
+    if dates.get('date_to'):
+        visits = visits.filter(created_at__date__lte=dates['date_to'])
+    query = (params.get('q') or '').strip()[:100]
+    if query:
+        match = Q(client__icontains=query) | Q(plate__icontains=query) | Q(phone__icontains=query) | Q(vin_code__icontains=query)
+        number = query.removeprefix('№').strip()
+        if number.isascii() and number.isdecimal() and len(number) <= 18:
+            match |= Q(pk=int(number))
+        visits = visits.filter(match)
+    visits = visits.order_by('-created_at', '-id').prefetch_related('parts', 'services')
+    page = Paginator(visits, 5).get_page(params.get('page') or 1)
+    return {
+        'results': [visit_assignment_payload(company, visit) for visit in page.object_list],
+        'count': page.paginator.count,
+        'page': page.number,
+        'pages': page.paginator.num_pages,
+        'page_size': 5,
+    }
+
+
 class VisitAssignmentListView(FinanceAccessAPIView):
     def get(self, request):
         company = ensure_finance_company(request.user)
         bootstrap_company_finance(company, request.user)
-        params = request.query_params
-        visits = Visit.objects.filter(company=company)
-        dates = {}
-        for key in ('date_from', 'date_to'):
-            raw = params.get(key)
-            if raw:
-                try:
-                    dates[key] = date.fromisoformat(raw)
-                except ValueError:
-                    raise ValidationError({key: 'Некоректна дата.'})
-        if dates.get('date_from') and dates.get('date_to') and dates['date_from'] > dates['date_to']:
-            raise ValidationError({'date_to': 'Кінцева дата має бути не раніше початкової.'})
-        if dates.get('date_from'):
-            visits = visits.filter(created_at__date__gte=dates['date_from'])
-        if dates.get('date_to'):
-            visits = visits.filter(created_at__date__lte=dates['date_to'])
-        query = (params.get('q') or '').strip()[:100]
-        if query:
-            match = Q(client__icontains=query) | Q(plate__icontains=query) | Q(phone__icontains=query) | Q(vin_code__icontains=query)
-            number = query.removeprefix('№').strip()
-            if number.isascii() and number.isdecimal() and len(number) <= 18:
-                match |= Q(pk=int(number))
-            visits = visits.filter(match)
-        visits = visits.order_by('-created_at', '-id').prefetch_related('parts', 'services')
-        page = Paginator(visits, 5).get_page(params.get('page') or 1)
-        return Response({
-            'results': [visit_assignment_payload(company, visit) for visit in page.object_list],
-            'count': page.paginator.count,
-            'page': page.number,
-            'pages': page.paginator.num_pages,
-            'page_size': 5,
-        })
+        return Response(visit_assignment_page(company, request.query_params))
 
 
 class VisitAssignmentView(FinanceAccessAPIView):

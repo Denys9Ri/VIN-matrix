@@ -31,7 +31,10 @@ export default function AcceptanceActDocumentPanel({
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [pdfAction, setPdfAction] = useState('');
+  const [pendingShare, setPendingShare] = useState(null);
   const [notice, setNotice] = useState('');
+
+  useEffect(() => { setPendingShare(null); }, [visitId, terms, locked]);
 
   const dirty = terms !== savedTerms;
   const effectiveLocked = Boolean(locked);
@@ -120,10 +123,11 @@ export default function AcceptanceActDocumentPanel({
       if (!ok) return null;
     }
     const response = await api.get(`/api/visit-acceptance-act/document/${visitId}/?download=pdf`, { responseType: 'blob', timeout: 60000 });
-    if (!response.data || response.data.type !== 'application/pdf' || response.data.size === 0) {
+    const blob = response.data;
+    if (!(blob instanceof Blob) || await blob.slice(0, 5).text() !== '%PDF-') {
       throw new Error('Invalid PDF response');
     }
-    return response.data;
+    return blob.type === 'application/pdf' ? blob : new Blob([blob], { type: 'application/pdf' });
   };
 
   const openDocument = async (autoPrint = false) => {
@@ -182,10 +186,11 @@ export default function AcceptanceActDocumentPanel({
     if (pdfAction) return;
     setPdfAction('share');
     setNotice('Готуємо PDF для відправлення...');
+    let file;
     try {
-      const blob = await createPdfBlob();
+      const blob = pendingShare?.visitId === visitId && pendingShare?.terms === terms ? pendingShare.file : await createPdfBlob();
       if (!blob) return;
-      const file = new File([blob], pdfFilename, { type: 'application/pdf' });
+      file = new File([blob], pdfFilename, { type: 'application/pdf' });
       const canShareFile = Boolean(navigator.share) && (!navigator.canShare || navigator.canShare({ files: [file] }));
       if (canShareFile) {
         await navigator.share({
@@ -193,13 +198,24 @@ export default function AcceptanceActDocumentPanel({
           text: 'Акт приймання автомобіля',
           files: [file],
         });
+        setPendingShare(null);
         setNotice('PDF передано в меню «Поділитися».');
       } else {
+        setPendingShare(null);
         downloadBlob(blob, pdfFilename);
         setNotice('На цьому пристрої відправлення файлів не підтримується, тому PDF завантажено.');
       }
     } catch (error) {
-      if (error?.name !== 'AbortError') setNotice('Не вдалося підготувати PDF для відправлення. Спробуйте ще раз.');
+      if (file && error?.name === 'NotAllowedError') {
+        setPendingShare({ file, visitId, terms });
+        setNotice('PDF готовий. Натисніть «Поділитися PDF» ще раз, щоб відкрити меню телефону.');
+      } else if (file && error?.name !== 'AbortError') {
+        setPendingShare(null);
+        downloadBlob(file, pdfFilename);
+        setNotice('Не вдалося відкрити меню відправлення. PDF завантажено на пристрій.');
+      } else if (error?.name !== 'AbortError') {
+        setNotice('Не вдалося підготувати PDF. Спробуйте завантажити його або скористайтеся друком.');
+      }
     } finally {
       setPdfAction('');
     }

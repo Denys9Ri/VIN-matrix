@@ -5,7 +5,7 @@ import re
 from django.test import SimpleTestCase
 from PIL import Image
 
-from .acceptance_pdf import render_acceptance_pdf
+from .acceptance_pdf import _render_chromium, render_acceptance_pdf
 
 
 class AcceptancePdfRenderTests(SimpleTestCase):
@@ -23,7 +23,7 @@ class AcceptancePdfRenderTests(SimpleTestCase):
         img{{width:100%;height:58mm;object-fit:contain}}</style>
         <h1>Акт приймання автомобіля</h1><p>Дані клієнта та автомобіля</p>
         {cards}<p>Підпис клієнта і представника</p></html>"""
-        result = render_acceptance_pdf(html)
+        result = _render_chromium(html)
         self.assertTrue(result.startswith(b'%PDF-'))
         self.assertGreater(len(result), 5000)
         self.assertGreaterEqual(len(re.findall(rb'/Type\s*/Page\b', result)), 2)

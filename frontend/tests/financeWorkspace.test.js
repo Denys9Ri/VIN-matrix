@@ -40,3 +40,11 @@ test('visit assignments are searched and paginated independently from finance su
   assert.match(financeSource, /Наступна сторінка/);
   assert.doesNotMatch(financeSource, /data\.recent_visits\.map/);
 });
+
+
+test('finance assignment list tolerates a mixed backend deployment', () => {
+  assert.match(financeSource, /recentVisits=\{data\?\.recent_visits\}/);
+  assert.match(financeSource, /params\.set\('assignments', '1'\)/);
+  assert.match(financeSource, /Повний список тимчасово недоступний/);
+  assert.match(financeSource, /\[401, 403\]/);
+});

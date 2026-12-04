@@ -7,6 +7,7 @@ import MobileTablePolish from './MobileTablePolish';
 import SettingsProfileModalPolish from './SettingsProfileModalPolish';
 import SettingsSectionNav from './SettingsSectionNav';
 import '../../styles/settings-profile-modal.css';
+import { useSiteTheme } from '../../components/theme/SiteTheme.jsx';
 
 const SIDEBAR_STORAGE_KEY = 'vin-matrix:sidebar-collapsed';
 
@@ -48,6 +49,7 @@ const DesktopLayoutCompatibility = () => (
 
 const MainLayout = () => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const { theme, toggleTheme } = useSiteTheme();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
     try {
       return localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true';
@@ -67,7 +69,7 @@ const MainLayout = () => {
   };
 
   return (
-    <div className="vm-main-layout min-h-screen bg-slate-50 overflow-x-hidden">
+    <div data-vm-theme={theme} className="vm-main-layout min-h-screen bg-slate-50 overflow-x-hidden">
       <DesktopLayoutCompatibility />
       <SettingsProfileModalPolish />
       <Sidebar
@@ -77,7 +79,7 @@ const MainLayout = () => {
         onDesktopCollapse={toggleSidebar}
       />
       <div className={`min-h-screen w-full flex flex-col transition-[padding] duration-300 ${isSidebarCollapsed ? 'md:pl-0' : 'md:pl-64'}`}>
-        <Header sidebarCollapsed={isSidebarCollapsed} onToggleSidebar={toggleSidebar} />
+        <Header sidebarCollapsed={isSidebarCollapsed} onToggleSidebar={toggleSidebar} theme={theme} onToggleTheme={toggleTheme} />
         <main className="flex-1 w-full min-w-0 relative pb-[76px] md:pb-0">
           <SettingsSectionNav />
           <Outlet />

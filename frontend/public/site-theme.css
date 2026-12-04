@@ -1,0 +1,21 @@
+/* Shared theme for standalone pages which do not mount the React app. */
+@media screen {
+  #vm-static-theme-toggle { position:fixed;right:16px;bottom:max(16px,env(safe-area-inset-bottom));z-index:80;display:grid;place-items:center;width:44px;height:44px;padding:0;margin:0;border:1px solid #d8e8f3;border-radius:14px;background:#fff;color:#116e9f;box-shadow:0 6px 22px #183a5929;font:600 23px system-ui;cursor:pointer; }
+  #vm-static-theme-toggle:focus-visible { outline:2px solid #65c7fb;outline-offset:3px; }
+  html[data-vm-theme="dark"] { color-scheme:dark;background:#0b1322;color:#e6eefb; }
+  html[data-vm-theme="dark"] body { background:radial-gradient(ellipse at 10% 10%,#123b5990,transparent 60%),radial-gradient(ellipse at 90% 85%,#59345260,transparent 55%),#0b1322;color:#e6eefb; }
+  html[data-vm-theme="dark"] #vm-static-theme-toggle { background:#20364d;color:#a3dcff;border-color:#3b5773; }
+  html[data-vm-theme="dark"] :is(.card,.legal-content,.legal-aside,.legal-note) { background:#152238;border-color:#31465e;box-shadow:0 12px 26px #02081755;color:#e6eefb; }
+  html[data-vm-theme="dark"] :is(.logo b,.links a,.legal-brand b,.legal-content a,.legal-aside a,.legal-footer a) { color:#86d3ff; }
+  html[data-vm-theme="dark"] :is(.legal-brand,.legal-content h2,.legal-content h3,.legal-aside h2) { color:#e6eefb; }
+  html[data-vm-theme="dark"] :is(label,.brand p,.links,.back,.legal-nav a,.legal-content p,.legal-content li,.legal-aside p,.legal-footer) { color:#afbed2; }
+  html[data-vm-theme="dark"] .legal-nav a:is(:hover,[aria-current="page"]) { background:#194966;color:#a6e2ff; }
+  html[data-vm-theme="dark"] .legal-hero { background:radial-gradient(ellipse at 100% 0%,#69446c75,transparent 65%),linear-gradient(125deg,#132f50,#164563 65%,#333f68);border-color:#31465e;box-shadow:0 20px 40px #02081755; }
+  html[data-vm-theme="dark"] .legal-aside hr { border-color:#31465e; }
+  html[data-vm-theme="dark"] input { background:#111e30;border-color:#31465e;color:#e6eefb; }
+  html[data-vm-theme="dark"] input:focus { background:#17273c;border-color:#65c7fb; }
+  html[data-vm-theme="dark"] .password-toggle { color:#a6b8cc; }
+  html[data-vm-theme="dark"] .password-toggle:hover { background:#213b53;color:#a6e2ff; }
+  html[data-vm-theme="dark"] .error { color:#ffb6c8;background:#482a3b; }
+}
+@media print { #vm-static-theme-toggle { display:none!important; } }

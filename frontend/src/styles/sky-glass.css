@@ -1,0 +1,147 @@
+/*
+ * Sky Glass — authenticated VIN Matrix workspace.
+ * Appearance only: no positioning, dimensions, visibility, or event changes.
+ * Public landing, login and existing status colors remain independent.
+ */
+
+.vm-main-layout {
+  --vm-sky: #7dd3fc;
+  --vm-primary: #116e9f;
+  --vm-primary-hover: #075985;
+  --vm-surface: #ffffff;
+  --vm-surface-soft: #f4faff;
+  --vm-border: #d8e8f3;
+  --vm-ink: #20344a;
+  --vm-muted: #52677b;
+  --vm-pink: #f9d5e5;
+  --vm-shadow: 0 4px 18px rgba(36, 101, 151, .08), 0 1px 3px rgba(36, 101, 151, .05);
+  --vm-shadow-hover: 0 9px 24px rgba(36, 101, 151, .14);
+  font-family: 'Manrope Variable', 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: var(--vm-ink);
+  background: radial-gradient(ellipse at 100% 0%, rgba(249, 213, 229, .43), transparent 32rem),
+              radial-gradient(ellipse at 0% 10%, rgba(125, 211, 252, .28), transparent 45rem),
+              #edf7fd;
+}
+
+/* Portals and toasts outside the layout inherit typography on workspace routes. */
+body:has(.vm-main-layout) {
+  font-family: 'Manrope Variable', 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+/* Existing nested page canvases no longer hide the workspace gradient. */
+.vm-main-layout main .min-h-screen.bg-slate-50 {
+  background-color: transparent;
+}
+.vm-main-layout .bg-slate-50 { background-color: #f3f9fd; }
+.vm-main-layout .bg-slate-100 { background-color: #eaf4fa; }
+.vm-main-layout .border-slate-100 { border-color: #e5eff6; }
+.vm-main-layout .border-slate-200 { border-color: var(--vm-border); }
+.vm-main-layout .text-slate-900 { color: #20344a; }
+.vm-main-layout .text-slate-800 { color: #293f55; }
+.vm-main-layout .text-slate-500 { color: var(--vm-muted); }
+
+/* Glass-inspired surfaces, without backdrop filters on ancestors of fixed
+   dialogs/search results. Table cells and overlays keep opaque backgrounds. */
+.vm-main-layout :is(div, section, article).bg-white.border:is(.rounded-2xl, .rounded-3xl, [class~="rounded-[28px]"], [class~="rounded-[34px]"]):not([role="dialog"]) {
+  border-color: var(--vm-border);
+  box-shadow: var(--vm-shadow);
+  background-color: #fff;
+}
+.vm-main-layout :is(div, section, article).bg-white.border.cursor-pointer:hover {
+  box-shadow: var(--vm-shadow-hover);
+}
+.vm-main-layout :is(div, section, article).bg-white.border.hover\:border-blue-200:hover {
+  border-color: #a9d5ed;
+}
+
+/* Primary actions keep high contrast; pale blue is reserved for soft surfaces. */
+.vm-main-layout .bg-blue-600 { background-color: var(--vm-primary); }
+.vm-main-layout .bg-blue-700 { background-color: var(--vm-primary-hover); }
+.vm-main-layout .hover\:bg-blue-700:hover { background-color: var(--vm-primary-hover); }
+.vm-main-layout .hover\:bg-blue-600:hover { background-color: var(--vm-primary); }
+.vm-main-layout .bg-blue-50 { background-color: #e8f6ff; }
+.vm-main-layout .bg-blue-100 { background-color: #d6effd; }
+.vm-main-layout .hover\:bg-blue-50:hover { background-color: #e8f6ff; }
+.vm-main-layout .hover\:bg-blue-100:hover { background-color: #d6effd; }
+.vm-main-layout .border-blue-100 { border-color: #cfe9f8; }
+.vm-main-layout .border-blue-200 { border-color: #b5dff4; }
+.vm-main-layout .text-blue-600 { color: #116e9f; }
+.vm-main-layout .text-blue-700 { color: #075985; }
+.vm-main-layout .text-blue-800 { color: #08486c; }
+.vm-main-layout .from-blue-600 { --tw-gradient-from: #116e9f var(--tw-gradient-from-position); --tw-gradient-to: rgb(17 110 159 / 0) var(--tw-gradient-to-position); --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to); }
+.vm-main-layout .to-indigo-600 { --tw-gradient-to: #275c8e var(--tw-gradient-to-position); }
+
+/* Header and sidebar retain original layout, collapsed state and menu geometry.
+   No filter/transform here: mobile global-search uses fixed positioning. */
+.vm-main-layout > div > header {
+  background-color: rgba(255, 255, 255, .96);
+  border-color: #d5e8f4;
+  box-shadow: 0 3px 16px rgba(36, 101, 151, .07);
+}
+.vm-main-layout > aside.bg-slate-900 {
+  color: #405d73;
+  background: linear-gradient(160deg, #ffffff 0%, #e9f7ff 66%, #fceef5 100%);
+  box-shadow: 2px 0 22px rgba(43, 104, 150, .10);
+}
+.vm-main-layout > aside > div.border-slate-800 {
+  color: var(--vm-ink);
+  border-color: #d5e8f4;
+}
+.vm-main-layout > aside > div .text-white:not(button) {
+  color: var(--vm-ink);
+}
+.vm-main-layout > aside > div .text-blue-500 { color: var(--vm-primary); }
+.vm-main-layout > aside nav .text-slate-500 { color: #52677b; }
+.vm-main-layout > aside :is(button, nav a).text-slate-400 { color: #405d73; }
+.vm-main-layout > aside :is(button, nav a).hover\:bg-slate-800:hover {
+  background-color: #e0f2fe;
+  color: #075985;
+}
+.vm-main-layout > aside nav a[aria-current="page"] {
+  color: #08486c;
+  background: linear-gradient(115deg, #bae6fd, #dff3ff);
+  box-shadow: 0 4px 14px rgba(14, 116, 170, .12);
+}
+.vm-main-layout > aside nav a[aria-current="page"] svg { color: #075985; }
+.vm-main-layout > aside nav .text-rose-200 { color: #9f1239; }
+.vm-main-layout > aside nav .bg-rose-500\/10 { background-color: #fff1f2; }
+
+/* Pink is a decorative accent, not a substitute for error or payment states. */
+.vm-main-layout > div > header button[aria-label="Профіль"] {
+  background: linear-gradient(145deg, #116e9f, #275c8e);
+  box-shadow: 0 0 0 2px #f9d5e5, 0 3px 10px rgba(17, 110, 159, .15);
+}
+.vm-main-layout .vm-mobile-action-dock {
+  background-color: rgba(255, 255, 255, .96);
+  border-color: var(--vm-border);
+  box-shadow: 0 -5px 22px rgba(36, 101, 151, .09);
+}
+.vm-main-layout .vm-mobile-action-dock button[aria-current="page"] {
+  background: linear-gradient(150deg, #e0f2fe 65%, #fce7f3);
+  color: #075985;
+}
+
+/* Keep invalid fields, disabled styles and semantic variants intact. */
+.vm-main-layout :is(input, select, textarea).border-slate-200:not(:disabled) {
+  border-color: #cbdfea;
+}
+.vm-main-layout .input:focus,
+.vm-main-layout :is(input, select, textarea).focus\:border-blue-500:focus {
+  border-color: #2685b7;
+  box-shadow: 0 0 0 3px rgba(125, 211, 252, .29);
+}
+.vm-main-layout :is(button, a):focus-visible {
+  outline: 2px solid #116e9f;
+  outline-offset: 2px;
+}
+.vm-main-layout table thead.bg-slate-50,
+.vm-main-layout table th.bg-slate-50 { background-color: #eaf5fc; }
+.vm-main-layout table tr.hover\:bg-slate-50\/80:hover { background-color: #f0f8fe; }
+
+/* Preserve existing hover motion while respecting reduced-motion preferences. */
+@media (prefers-reduced-motion: reduce) {
+  .vm-main-layout :is(button, a, [role="button"]) { transition-duration: 0s; }
+}
+@media print {
+  .vm-main-layout { background: white; color: #111827; }
+}

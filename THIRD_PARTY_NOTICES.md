@@ -27,3 +27,10 @@ source notices below are preserved as required by their respective licenses.
 
 The full source and license details are available in the
 [VehiclesDB attribution file](https://github.com/vehiclesdb/vehiclesdb/blob/main/ATTRIBUTION.md).
+
+## Interface typography
+
+[Manrope](https://github.com/sharanda/manrope), distributed via
+[@fontsource-variable/manrope](https://fontsource.org/fonts/manrope),
+is licensed under the SIL Open Font License 1.1. Font assets are bundled with the
+frontend; the font package includes its license.

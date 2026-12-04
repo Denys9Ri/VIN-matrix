@@ -889,7 +889,7 @@ function CreateVisitModal({
 
           {scanDraft && <ScanReviewCard data={scanDraft} setData={setScanDraft} onApply={onAcceptScan} onCancel={() => setScanDraft(null)} />}
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="vm-visit-date-time grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
             <LabeledInput label="Дата візиту" type="date" required value={data.date} onChange={(v) => setData({ ...data, date: v })} />
             <LabeledInput label="Час візиту" type="time" required value={data.time} onChange={(v) => setData({ ...data, time: v })} />
           </div>
@@ -1067,7 +1067,7 @@ function VisitModal({ visit, setVisit, tab, setTab, carData, setCarData, onSaveC
                     </button>
                   </div>
                   {rescheduleOpen && (
-                    <div className="mt-3 grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2 items-end">
+                    <div className="vm-visit-date-time mt-3 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-3 items-end min-w-0">
                       <LabeledInput label="Нова дата" type="date" value={reschedule.date} onChange={(v)=>setReschedule({...reschedule,date:v})}/>
                       <LabeledInput label="Новий час" type="time" value={reschedule.time} onChange={(v)=>setReschedule({...reschedule,time:v})}/>
                       <button type="button" onClick={saveReschedule} className="min-h-[43px] bg-blue-600 text-white rounded-xl px-4 py-3 text-xs font-black uppercase whitespace-nowrap shadow-sm shadow-blue-100 hover:bg-blue-700 transition">Зберегти</button>
@@ -1781,6 +1781,7 @@ function ConfirmActionModal({ dialog, onClose }) {
 }
 
 function LabeledInput({label,value,onChange,type='text',required,hint,onBlur}){
+  const isDateTime = type === 'date' || type === 'time';
   return (
     <label className="block min-w-0">
       <span className="text-[11px] font-black uppercase text-slate-500 ml-1 block mb-1.5">{label}</span>
@@ -1790,7 +1791,7 @@ function LabeledInput({label,value,onChange,type='text',required,hint,onBlur}){
         value={value||''}
         onBlur={onBlur}
         onChange={(e)=>onChange(e.target.value)}
-        className="w-full min-h-[46px] bg-white border-2 border-slate-200 rounded-xl py-3 px-3 text-sm font-extrabold text-slate-800 outline-none focus:border-blue-500 focus:bg-white transition"
+        className={`w-full min-w-0 max-w-full min-h-[46px] bg-white border-2 border-slate-200 rounded-xl py-3 px-3 text-sm font-extrabold text-slate-800 outline-none focus:border-blue-500 focus:bg-white transition${isDateTime ? ' vm-visit-native-date-time' : ''}`}
       />
       {hint&&<span className="text-[11px] font-black text-emerald-600 ml-1 mt-1 block">{hint}</span>}
     </label>

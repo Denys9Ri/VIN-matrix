@@ -76,3 +76,27 @@ select.input {
     font-size: 16px;
   }
 }
+
+
+/* Native iOS date/time controls can otherwise retain their intrinsic width.
+   Keep the native picker, but constrain its visible field to its grid cell. */
+.vm-visit-native-date-time {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.vm-visit-native-date-time::-webkit-date-and-time-value {
+  min-width: 0;
+  text-align: left;
+}
+@media (max-width: 639px) {
+  .vm-visit-date-time {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vm-visit-native-date-time {
+    font-size: 16px;
+    min-height: 48px;
+  }
+}

@@ -201,7 +201,7 @@ body:has(.vm-main-layout) {
   letter-spacing: -.035em;
   color: #fff;
   white-space: nowrap;
-  overflow-x: auto;
+  overflow: visible;
 }
 .vm-analytics-sub { color: #f4f8fc; font-size: .75rem; font-weight: 500; line-height: 1.4; }
 .vm-analytics-hero { background: radial-gradient(ellipse at 100% 0%, #895d86 0%, transparent 62%), linear-gradient(135deg, #153c5a, #22668b); }
@@ -216,3 +216,27 @@ body:has(.vm-main-layout) {
 @media (prefers-reduced-motion: reduce) {
   .vm-analytics-bar-revenue, .vm-analytics-bar-profit { transition-duration: 0s; }
 }
+
+/* Sky Glass registration and translucent analytics. */
+.vm-sky-register { font-family:'Manrope Variable',system-ui,sans-serif; background:radial-gradient(ellipse at 8% 15%,#a6dfff,transparent 58%),radial-gradient(ellipse at 95% 82%,#f5c4e0,transparent 55%),#edf7fd; }
+.vm-register-shell { background:#ffffff8c; border:1px solid #ffffffe6; box-shadow:0 24px 65px #24659723; }
+.vm-register-promo { gap:48px; background:radial-gradient(ellipse at 100% 100%,#af70ad99,transparent 58%),linear-gradient(145deg,#17628ee8,#1379a4e8 55%,#365f9ae8); border:1px solid #ffffff47; }
+.vm-register-form { background:linear-gradient(145deg,#ffffffd9,#fdf4fbe6); backdrop-filter:blur(18px); }
+.vm-register-input { color:#20344a; background:#ffffffbd; border-color:#d1e4f2; }
+.vm-register-input:focus { border-color:#2685b7; background:#fff; box-shadow:0 0 0 3px #7dd3fc44; }
+.vm-register-submit { background:linear-gradient(105deg,#087eae,#265cbe 60%,#8650ad); }
+.vm-register-submit:hover { background:linear-gradient(105deg,#075985,#244b9f 60%,#71408f); }
+.vm-password-toggle { position:absolute; inset-inline-end:4px; top:50%; transform:translateY(-50%); display:grid; place-items:center; width:40px; height:40px; border-radius:12px; color:#52677b; background:transparent; }
+.vm-password-toggle:hover { color:#075985; background:#e0f2fe; }
+.vm-password-toggle:focus-visible { outline:2px solid #116e9f; outline-offset:2px; }
+.vm-analytics-metric { position:relative; isolation:isolate; background:radial-gradient(ellipse at 100% 0%,#ffffff26,transparent 67%),linear-gradient(135deg,var(--vm-metric-light),var(--vm-metric-mid) 62%,var(--vm-metric-dark)); border:1px solid #ffffffa6; box-shadow:0 7px 20px #254b741c,inset 0 1px 0 #ffffff55; backdrop-filter:blur(12px); --vm-metric-light:#117aabe8; --vm-metric-mid:#126d9ae8; --vm-metric-dark:#215a8ded; }
+.vm-analytics-metric[data-tone="emerald"] { --vm-metric-light:#13897fe8; --vm-metric-mid:#176e68ed; --vm-metric-dark:#205f58ed; }
+.vm-analytics-metric[data-tone="green"] { --vm-metric-light:#218762e8; --vm-metric-mid:#207655ed; --vm-metric-dark:#22664eed; }
+.vm-analytics-metric[data-tone="purple"] { --vm-metric-light:#8061c6e8; --vm-metric-mid:#6851b3ed; --vm-metric-dark:#57449bed; }
+.vm-analytics-metric[data-tone="red"] { --vm-metric-light:#bd517ee8; --vm-metric-mid:#a74070ed; --vm-metric-dark:#8b2e59ed; }
+.vm-analytics-metric[data-tone="orange"] { --vm-metric-light:#ad7029e8; --vm-metric-mid:#976025ed; --vm-metric-dark:#82501fed; }
+.vm-analytics-metric[data-tone="slate"] { --vm-metric-light:#527eafe8; --vm-metric-mid:#496f9bed; --vm-metric-dark:#395474ed; }
+.vm-analytics-metric::before { content:""; position:absolute; z-index:-1; inset:0; border-radius:inherit; pointer-events:none; background:radial-gradient(ellipse at 110% 130%,#ffffff28 0 47%,transparent 47.5%); }
+.vm-analytics-value { font-size:clamp(.625rem,calc(100cqi / var(--vm-value-length,10) * 1.25),1.85rem); white-space:normal; overflow-wrap:anywhere; overflow:visible; min-width:0; text-shadow:0 1px 3px #18324a33; }
+.vm-analytics-hero { background:radial-gradient(ellipse at 100% 0%,#a76fb2a8,transparent 65%),linear-gradient(125deg,#185c87,#237fa8 65%,#5366ab); }
+@media(max-width:639px) { .vm-register-input { font-size:16px; } }

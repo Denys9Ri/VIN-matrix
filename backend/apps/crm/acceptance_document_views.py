@@ -2,6 +2,7 @@ import base64
 import hashlib
 import io
 import json
+import logging
 from html import escape
 
 from PIL import Image, ImageOps
@@ -19,6 +20,9 @@ from apps.core.models import CompanyOption
 from apps.core.visit_workflow_views import ensure_visit_workflow_tables, get_visit_for_user, row_to_dict
 
 from .models import VisitAcceptanceActRevision, VisitAcceptancePhoto
+from .acceptance_pdf import render_acceptance_pdf
+
+logger = logging.getLogger(__name__)
 
 
 PHOTO_CATEGORY_ORDER = ['damages', 'exterior', 'interior', 'general']
@@ -191,7 +195,7 @@ def _text_section(title, value):
     return f"<section class='text-section'><div class='section-title'>{_txt(title)}</div><div class='text-box'>{_nl2br(value)}</div></section>"
 
 
-def build_acceptance_document_html(request, company, visit, act, auto_print=False):
+def build_acceptance_document_html(request, company, visit, act, auto_print=False, for_pdf=False):
     vehicle = _vehicle_payload(visit)
     photo_html, photos = _photo_sections(company, visit)
     revision_count = VisitAcceptanceActRevision.objects.filter(company=company, visit=visit).count()
@@ -205,7 +209,16 @@ def build_acceptance_document_html(request, company, visit, act, auto_print=Fals
     logo = ''
     try:
         if company.logo:
-            logo = request.build_absolute_uri(company.logo.url)
+            if for_pdf:
+                # Embed only the company's stored image. Chromium does not fetch remote URLs.
+                with company.logo.open('rb') as source:
+                    image = ImageOps.exif_transpose(Image.open(source)).convert('RGBA')
+                    image.thumbnail((384, 384), Image.Resampling.LANCZOS)
+                    stream = io.BytesIO()
+                    image.save(stream, format='PNG')
+                    logo = 'data:image/png;base64,' + base64.b64encode(stream.getvalue()).decode('ascii')
+            else:
+                logo = request.build_absolute_uri(company.logo.url)
     except Exception:
         logo = ''
 
@@ -235,13 +248,13 @@ def build_acceptance_document_html(request, company, visit, act, auto_print=Fals
 
     photo_notice = "<p class='photo-note'>Фотофіксація є частиною цього акта та прив’язана до візиту в VIN Matrix.</p>" if photos else ''
     auto_script = "<script>window.addEventListener('load',()=>setTimeout(()=>window.print(),250));</script>" if auto_print else ''
-    toolbar = '' if auto_print else "<div class='toolbar'><button onclick='window.print()'>Друк / зберегти PDF</button></div>"
+    toolbar = '' if auto_print or for_pdf else "<div class='toolbar'><button onclick='window.print()'>Друк / зберегти PDF</button></div>"
 
     return f"""<!doctype html>
 <html lang='uk'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
 <title>Акт приймання авто №{visit.id}</title>
 <style>
-@page{{size:A4;margin:10mm}}*{{box-sizing:border-box}}body{{margin:0;background:#e8eef6;color:#0f172a;font-family:Arial,sans-serif}}.toolbar{{position:sticky;top:0;z-index:20;background:#0f172a;padding:10px 16px;text-align:right}}.toolbar button{{border:0;border-radius:12px;background:#2563eb;color:white;padding:11px 16px;font-weight:900;cursor:pointer}}.sheet{{width:210mm;min-height:297mm;margin:0 auto;background:white;padding:13mm 14mm}}.top{{display:flex;justify-content:space-between;gap:18px;padding-bottom:14px;border-bottom:3px solid #0f172a}}.brand{{display:flex;align-items:center;gap:12px;min-width:0}}.logo{{width:62px;height:62px;border:1px solid #e2e8f0;border-radius:16px;object-fit:contain;padding:5px}}.company h1{{font-size:21px;margin:0 0 5px;font-weight:900}}.company p{{font-size:10px;color:#64748b;margin:2px 0}}.doc-head{{text-align:right;min-width:210px}}.doc-head h2{{font-size:18px;margin:0;font-weight:900;text-transform:uppercase}}.doc-head .number{{font-size:12px;font-weight:800;margin-top:5px}}.badge{{display:inline-block;margin-top:8px;border-radius:999px;padding:5px 9px;font-size:9px;font-weight:900;letter-spacing:.08em}}.badge.fixed{{background:#dcfce7;color:#166534}}.badge.draft{{background:#fef3c7;color:#92400e}}.meta{{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}}.info{{border:1px solid #e2e8f0;border-radius:12px;padding:9px 10px;min-height:52px}}.info span{{display:block;color:#64748b;font-size:8px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px}}.info b{{font-size:11px;line-height:1.35}}.client{{display:grid;grid-template-columns:2fr 1fr;gap:8px;margin-bottom:10px}}.section-title{{font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.08em;color:#334155;margin-bottom:6px}}.text-section,.photo-section,.terms{{break-inside:avoid;page-break-inside:avoid;margin:10px 0}}.text-box,.terms{{border:1px solid #dbe4ef;border-radius:12px;padding:10px 12px;font-size:10px;line-height:1.55;background:#f8fafc}}.terms{{border-color:#bfdbfe;background:#eff6ff}}.photo-grid{{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}}.photo-card{{margin:0;border:1px solid #e2e8f0;border-radius:12px;padding:6px;break-inside:avoid;background:#fff}}.photo-card img{{display:block;width:100%;height:58mm;object-fit:cover;border-radius:8px;background:#f1f5f9}}.photo-card figcaption{{font-size:8px;color:#64748b;margin-top:5px;line-height:1.3}}.photo-missing{{height:45mm;display:flex;align-items:center;justify-content:center;border-radius:8px;background:#f8fafc;color:#94a3b8;font-size:9px;font-weight:800}}.photo-note{{font-size:8px;color:#64748b;margin:8px 0 0}}.signatures{{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:24px;break-inside:avoid}}.sign{{padding-top:20px;border-top:1px solid #64748b;font-size:9px;color:#475569}}.sign b{{display:block;color:#0f172a;font-size:10px;margin-bottom:4px}}.audit{{margin-top:18px;border-top:1px solid #e2e8f0;padding-top:8px;display:flex;justify-content:space-between;gap:10px;color:#94a3b8;font-size:7.5px}}@media print{{body{{background:#fff}}.sheet{{width:auto;min-height:auto;margin:0;padding:0}}.toolbar{{display:none}}.photo-section{{break-inside:auto;page-break-inside:auto}}.photo-card img{{object-fit:contain}}.logo{{flex-shrink:0}}.info,.company,.text-box,.terms{{overflow-wrap:anywhere;min-width:0}}}}@media screen and (max-width:800px){{.sheet{{width:100%;min-height:0;padding:18px}}.meta{{grid-template-columns:1fr 1fr}}.client{{grid-template-columns:1fr}}.photo-grid{{grid-template-columns:1fr}}.photo-card img{{height:auto;max-height:70vh}}}}
+@page{{size:A4;margin:10mm}}*{{box-sizing:border-box}}body{{margin:0;background:#e8eef6;color:#0f172a;font-family:Arial,sans-serif}}.toolbar{{position:sticky;top:0;z-index:20;background:#0f172a;padding:10px 16px;text-align:right}}.toolbar button{{border:0;border-radius:12px;background:#2563eb;color:white;padding:11px 16px;font-weight:900;cursor:pointer}}.sheet{{width:210mm;min-height:297mm;margin:0 auto;background:white;padding:13mm 14mm}}.top{{display:flex;justify-content:space-between;gap:18px;padding-bottom:14px;border-bottom:3px solid #0f172a}}.brand{{display:flex;align-items:center;gap:12px;min-width:0}}.logo{{width:62px;height:62px;border:1px solid #e2e8f0;border-radius:16px;object-fit:contain;padding:5px}}.company h1{{font-size:21px;margin:0 0 5px;font-weight:900}}.company p{{font-size:10px;color:#64748b;margin:2px 0}}.doc-head{{text-align:right;min-width:210px}}.doc-head h2{{font-size:18px;margin:0;font-weight:900;text-transform:uppercase}}.doc-head .number{{font-size:12px;font-weight:800;margin-top:5px}}.badge{{display:inline-block;margin-top:8px;border-radius:999px;padding:5px 9px;font-size:9px;font-weight:900;letter-spacing:.08em}}.badge.fixed{{background:#dcfce7;color:#166534}}.badge.draft{{background:#fef3c7;color:#92400e}}.meta{{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}}.info{{border:1px solid #e2e8f0;border-radius:12px;padding:9px 10px;min-height:52px}}.info span{{display:block;color:#64748b;font-size:8px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px}}.info b{{font-size:11px;line-height:1.35}}.client{{display:grid;grid-template-columns:2fr 1fr;gap:8px;margin-bottom:10px}}.section-title{{font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.08em;color:#334155;margin-bottom:6px}}.text-section,.photo-section,.terms{{break-inside:avoid;page-break-inside:avoid;margin:10px 0}}.text-box,.terms{{border:1px solid #dbe4ef;border-radius:12px;padding:10px 12px;font-size:10px;line-height:1.55;background:#f8fafc}}.terms{{border-color:#bfdbfe;background:#eff6ff}}.photo-grid{{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}}.photo-card{{margin:0;border:1px solid #e2e8f0;border-radius:12px;padding:6px;break-inside:avoid;background:#fff}}.photo-card img{{display:block;width:100%;height:58mm;object-fit:cover;border-radius:8px;background:#f1f5f9}}.photo-card figcaption{{font-size:8px;color:#64748b;margin-top:5px;line-height:1.3}}.photo-missing{{height:45mm;display:flex;align-items:center;justify-content:center;border-radius:8px;background:#f8fafc;color:#94a3b8;font-size:9px;font-weight:800}}.photo-note{{font-size:8px;color:#64748b;margin:8px 0 0}}.signatures{{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:24px;break-inside:avoid}}.sign{{padding-top:20px;border-top:1px solid #64748b;font-size:9px;color:#475569}}.sign b{{display:block;color:#0f172a;font-size:10px;margin-bottom:4px}}.audit{{margin-top:18px;border-top:1px solid #e2e8f0;padding-top:8px;display:flex;justify-content:space-between;gap:10px;color:#94a3b8;font-size:7.5px}}@media print{{body{{background:#fff}}.sheet{{width:auto;min-height:auto;margin:0;padding:0}}.toolbar{{display:none}}.photo-section{{break-inside:auto;page-break-inside:auto}}.photo-card img{{object-fit:contain}}.logo{{flex-shrink:0}}.info,.company,.text-box,.terms{{overflow-wrap:anywhere;min-width:0}}.text-section,.terms{{break-inside:auto;page-break-inside:auto}}.section-title{{break-after:avoid}}.top,.info,.signatures,.photo-card{{break-inside:avoid}}.photo-grid{{display:block}}.photo-card{{display:inline-block;vertical-align:top;width:48%;margin:0 1% 8px 0}}}}@media screen and (max-width:800px){{.sheet{{width:100%;min-height:0;padding:18px}}.meta{{grid-template-columns:1fr 1fr}}.client{{grid-template-columns:1fr}}.photo-grid{{grid-template-columns:1fr}}.photo-card img{{height:auto;max-height:70vh}}}}
 </style></head><body>{toolbar}<main class='sheet'>
 <header class='top'><div class='brand'>{f"<img class='logo' src='{_txt(logo)}' alt='Логотип'>" if logo else ''}<div class='company'><h1>{_txt(company.name)}</h1><p>{_txt(company.address, '')}</p><p>{_txt(company_phones, '')}</p></div></div><div class='doc-head'><h2>Акт приймання автомобіля</h2><div class='number'>Акт №{visit.id} · Візит №{visit.id}</div><span class='badge {status_class}'>{status_label}</span></div></header>
 <div class='client'>{_info_block('Клієнт', act.get('client') or visit.client)}{_info_block('Телефон', act.get('phone') or visit.phone)}</div>
@@ -326,17 +339,29 @@ class AcceptanceActDocumentView(APIView):
         if not act:
             return Response({'detail': 'Спочатку збережіть акт приймання.'}, status=409)
 
-        auto_print = request.query_params.get('print') == '1'
-        html = build_acceptance_document_html(request, company, visit, act, auto_print=auto_print)
-        response = HttpResponse(html, content_type='text/html; charset=utf-8')
-        response['Content-Disposition'] = f'inline; filename="acceptance-act-{visit.id}.html"'
+        download_pdf = request.query_params.get('download') == 'pdf'
+        auto_print = not download_pdf and request.query_params.get('print') == '1'
+        html = build_acceptance_document_html(request, company, visit, act, auto_print=auto_print, for_pdf=download_pdf)
+        if download_pdf:
+            try:
+                payload = render_acceptance_pdf(html)
+            except Exception:
+                logger.exception('Acceptance PDF render failed for visit %s', visit.id)
+                return Response({'detail': 'Не вдалося сформувати PDF. Скористайтеся друком або спробуйте ще раз.'}, status=503)
+            response = HttpResponse(payload, content_type='application/pdf')
+            response['Content-Disposition'] = f'attachment; filename="Akt-pryimannia-{visit.id}.pdf"'
+        else:
+            response = HttpResponse(html, content_type='text/html; charset=utf-8')
+            response['Content-Disposition'] = f'inline; filename="acceptance-act-{visit.id}.html"'
+        response['Cache-Control'] = 'private, no-store'
+        response['X-Content-Type-Options'] = 'nosniff'
         try:
             log_activity(
                 company=company,
                 user=request.user,
                 visit=visit,
-                action_type='document_printed' if auto_print else 'document_viewed',
-                title='Акт приймання авто надруковано' if auto_print else 'Акт приймання авто переглянуто',
+                action_type='document_printed' if auto_print or download_pdf else 'document_viewed',
+                title='Акт приймання авто завантажено у PDF' if download_pdf else ('Акт приймання авто надруковано' if auto_print else 'Акт приймання авто переглянуто'),
                 description=f'Акт приймання авто №{visit.id}',
                 metadata={'document_type': 'acceptance_act', 'visit_id': visit.id},
             )

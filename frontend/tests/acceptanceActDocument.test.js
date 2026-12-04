@@ -15,12 +15,12 @@ test('acceptance act keeps preview and print separate from real PDF delivery', (
   assert.match(source, /downloadBlob\(blob, pdfFilename\)/);
 });
 
-test('acceptance act PDF is built from authenticated backend document', () => {
-  assert.match(source, /api\.get\(`\/api\/visit-acceptance-act\/document\/\$\{visitId\}\/`/);
-  assert.match(source, /responseType: 'text'/);
-  assert.match(source, /window\.html2pdf\(\)/);
-  assert.match(source, /outputPdf\('blob'\)/);
-  assert.match(source, /\.toolbar'\)\?\.remove\(\)/);
+test('acceptance act downloads a real PDF from the authenticated backend', () => {
+  assert.ok(source.includes('/api/visit-acceptance-act/document/'));
+  assert.ok(source.includes('?download=pdf'));
+  assert.match(source, /responseType: 'blob'/);
+  assert.match(source, /application\/pdf/);
+  assert.doesNotMatch(source, /html2pdf|html2canvas/);
 });
 
 test('mobile sharing sends a PDF file through the native share sheet', () => {

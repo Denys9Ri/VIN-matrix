@@ -2,65 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Download, Eye, FileSignature, Printer, Save, Share2, ShieldCheck } from 'lucide-react';
 import api from '../../api/axios';
 
-const HTML2PDF_SRC = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
-let html2pdfPromise = null;
-
-function ensureHtml2Pdf() {
-  if (typeof window === 'undefined') return Promise.reject(new Error('PDF unavailable'));
-  if (window.html2pdf) return Promise.resolve(window.html2pdf);
-  if (html2pdfPromise) return html2pdfPromise;
-
-  html2pdfPromise = new Promise((resolve, reject) => {
-    const existing = document.querySelector('script[data-vinmatrix-html2pdf="true"]');
-    if (existing) {
-      existing.addEventListener('load', () => window.html2pdf ? resolve(window.html2pdf) : reject(new Error('PDF library unavailable')), { once: true });
-      existing.addEventListener('error', () => reject(new Error('PDF library unavailable')), { once: true });
-      return;
-    }
-    const script = document.createElement('script');
-    script.src = HTML2PDF_SRC;
-    script.async = true;
-    script.crossOrigin = 'anonymous';
-    script.dataset.vinmatrixHtml2pdf = 'true';
-    script.onload = () => window.html2pdf ? resolve(window.html2pdf) : reject(new Error('PDF library unavailable'));
-    script.onerror = () => reject(new Error('PDF library unavailable'));
-    document.head.appendChild(script);
-  }).catch((error) => {
-    html2pdfPromise = null;
-    throw error;
-  });
-
-  return html2pdfPromise;
-}
-
-function waitForIframeReady(iframe, html) {
-  return new Promise((resolve, reject) => {
-    const timeout = window.setTimeout(() => reject(new Error('Document render timeout')), 15000);
-    iframe.onload = async () => {
-      try {
-        const doc = iframe.contentDocument;
-        if (!doc) throw new Error('Document unavailable');
-        doc.querySelector('.toolbar')?.remove();
-        if (doc.fonts?.ready) await doc.fonts.ready.catch(() => {});
-        const images = Array.from(doc.images || []);
-        await Promise.all(images.map((image) => {
-          if (image.complete) return Promise.resolve();
-          return new Promise((done) => {
-            image.addEventListener('load', done, { once: true });
-            image.addEventListener('error', done, { once: true });
-          });
-        }));
-        window.clearTimeout(timeout);
-        resolve(doc);
-      } catch (error) {
-        window.clearTimeout(timeout);
-        reject(error);
-      }
-    };
-    iframe.srcdoc = html;
-  });
-}
-
 function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -169,7 +110,7 @@ export default function AcceptanceActDocumentPanel({
     }
   };
 
-  const prepareDocument = async () => {
+  const preparePdf = async () => {
     if (!visitId || !effectiveHasAct) {
       setNotice('Спочатку збережіть чернетку акта приймання, щоб сформувати документ.');
       return null;
@@ -178,7 +119,10 @@ export default function AcceptanceActDocumentPanel({
       const ok = await saveTerms({ silent: true });
       if (!ok) return null;
     }
-    const response = await api.get(`/api/visit-acceptance-act/document/${visitId}/`, { responseType: 'text' });
+    const response = await api.get(`/api/visit-acceptance-act/document/${visitId}/?download=pdf`, { responseType: 'blob', timeout: 60000 });
+    if (!response.data || response.data.type !== 'application/pdf' || response.data.size === 0) {
+      throw new Error('Invalid PDF response');
+    }
     return response.data;
   };
 
@@ -216,68 +160,7 @@ export default function AcceptanceActDocumentPanel({
     }
   };
 
-  const createPdfBlob = async () => {
-    const html = await prepareDocument();
-    if (!html) return null;
-    await ensureHtml2Pdf();
-
-    const iframe = document.createElement('iframe');
-    iframe.setAttribute('aria-hidden', 'true');
-    iframe.tabIndex = -1;
-    Object.assign(iframe.style, {
-      position: 'fixed',
-      left: '-12000px',
-      top: '0',
-      width: '1024px',
-      height: '1123px',
-      border: '0',
-      opacity: '0.01',
-      pointerEvents: 'none',
-      zIndex: '-1',
-    });
-    document.body.appendChild(iframe);
-
-    try {
-      const doc = await waitForIframeReady(iframe, html);
-      const target = doc.querySelector('.sheet');
-      if (!target) throw new Error('Acceptance document sheet unavailable');
-      const exportStyle = doc.createElement('style');
-      exportStyle.textContent = '.sheet{width:190mm;min-height:0;margin:0;padding:0;background:#fff}.photo-section{break-inside:auto;page-break-inside:auto}.photo-card img{height:58mm;object-fit:contain}.logo{flex-shrink:0}.info,.company,.text-box,.terms{overflow-wrap:anywhere;min-width:0}';
-      doc.head.appendChild(exportStyle);
-      // html2pdf moves its clone into the application document, so iframe CSS
-      // must be made explicit before cloning. Preserve all evidence and text.
-      const clone = target.cloneNode(true);
-      const originals = [target, ...target.querySelectorAll('*')];
-      const copies = [clone, ...clone.querySelectorAll('*')];
-      originals.forEach((element, index) => {
-        const computed = doc.defaultView.getComputedStyle(element);
-        for (const property of computed) {
-          copies[index].style.setProperty(property, computed.getPropertyValue(property));
-        }
-      });
-      Object.assign(clone.style, { width: '190mm', minHeight: '0', height: 'auto', margin: '0', padding: '0' });
-      const worker = window.html2pdf().set({
-        margin: 10,
-        filename: pdfFilename,
-        image: { type: 'jpeg', quality: 0.96 },
-        html2canvas: {
-          scale: 2,
-          useCORS: true,
-          allowTaint: false,
-          logging: false,
-          backgroundColor: '#ffffff',
-          scrollX: 0,
-          scrollY: 0,
-          windowWidth: 1024,
-        },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait', compress: true },
-        pagebreak: { mode: ['css', 'legacy'], avoid: ['.photo-card', '.signatures', '.top', '.info'] },
-      }).from(clone).toPdf();
-      return await worker.outputPdf('blob');
-    } finally {
-      iframe.remove();
-    }
-  };
+  const createPdfBlob = preparePdf;
 
   const downloadPdf = async () => {
     if (pdfAction) return;
@@ -289,7 +172,7 @@ export default function AcceptanceActDocumentPanel({
       downloadBlob(blob, pdfFilename);
       setNotice('PDF готовий і завантажений на пристрій.');
     } catch {
-      setNotice('Не вдалося створити PDF. Перевірте інтернет і спробуйте ще раз.');
+      setNotice('Не вдалося створити PDF. Спробуйте ще раз або скористайтеся «Друк» → «Зберегти як PDF».');
     } finally {
       setPdfAction('');
     }
@@ -373,7 +256,7 @@ export default function AcceptanceActDocumentPanel({
         <button type="button" onClick={downloadPdf} disabled={!effectiveHasAct || Boolean(pdfAction)} className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-xs font-black uppercase text-white shadow-md shadow-blue-100 hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40"><Download size={16}/>{pdfAction === 'download' ? 'Формуємо...' : 'Завантажити PDF'}</button>
         <button type="button" onClick={sharePdf} disabled={!effectiveHasAct || Boolean(pdfAction)} className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-xs font-black uppercase text-white shadow-md shadow-emerald-100 hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"><Share2 size={16}/>{pdfAction === 'share' ? 'Готуємо...' : 'Поділитися PDF'}</button>
       </div>
-      <p className="mt-3 text-[11px] font-semibold leading-relaxed text-slate-400">PDF формується локально у браузері з цього акта. На телефоні «Поділитися PDF» відкриває системне меню, де можна обрати Telegram, Viber, WhatsApp, пошту або інший застосунок.</p>
+      <p className="mt-3 text-[11px] font-semibold leading-relaxed text-slate-400">PDF формується на сервері з друкованого макета цього акта. На телефоні «Поділитися PDF» відкриває системне меню, де можна обрати Telegram, Viber, WhatsApp, пошту або інший застосунок.</p>
     </section>
   );
 }

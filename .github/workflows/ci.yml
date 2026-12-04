@@ -18,6 +18,12 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - run: pip install -r requirements.txt
+      - run: python -m playwright install --with-deps chromium
+      - run: python manage.py test apps.crm.test_acceptance_pdf --verbosity 2
+        env:
+          DEBUG: 'False'
+          SECRET_KEY: ci-only-secret-key-with-enough-length-for-tests
+          ALLOWED_HOSTS: localhost,127.0.0.1,testserver
       - run: python manage.py test apps.core.tests.test_api_smoke apps.core.tests.test_diagnostic_recommendation_flow apps.core.tests.test_mechanic_access_payroll apps.core.tests.test_security_boundaries apps.crm.test_acceptance_photos apps.push_notifications --verbosity 2
         env:
           DEBUG: 'False'

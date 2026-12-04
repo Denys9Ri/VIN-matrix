@@ -306,7 +306,7 @@ const Header = ({ title, subtitle, period, isStore, summary = {}, timeFilter, se
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 2xl:w-[620px]">
           <HeroStat label="Виручка" value={`${money(summary.revenue)} ₴`} />
-          <HeroStat label="Чистий прибуток" value={`${money(summary.net_profit)} ₴`} good />
+          <HeroStat label="Чистий прибуток" value={`${money(summary.net_profit)} ₴`} good={Number(summary.net_profit || 0) >= 0} danger={Number(summary.net_profit || 0) < 0} />
           <HeroStat label="Борги" value={`${money(summary.debt_total)} ₴`} danger={Number(summary.debt_total || 0) > 0} />
         </div>
       </div>

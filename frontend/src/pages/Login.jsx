@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Boxes, Lock, User, AlertCircle } from 'lucide-react';
+import { Boxes, Lock, User, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import api from '../api/axios';
 
 const Login = () => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
@@ -57,11 +58,12 @@ const Login = () => {
         <form onSubmit={handleLogin} className="space-y-4">
           <div className="relative">
             <User className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
-            <input required type="text" placeholder="Логін" className="w-full bg-slate-50 border-2 border-slate-100 rounded-xl py-3 pl-12 pr-4 outline-none focus:border-blue-500 focus:bg-white transition-all font-medium" value={username} onChange={e => setUsername(e.target.value)} />
+            <input required type="text" autoComplete="username" aria-label="Логін" placeholder="Логін" className="w-full bg-slate-50 border-2 border-slate-100 rounded-xl py-3 pl-12 pr-4 outline-none focus:border-blue-500 focus:bg-white transition-all font-medium" value={username} onChange={e => setUsername(e.target.value)} />
           </div>
           <div className="relative">
             <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
-            <input required type="password" placeholder="Пароль" className="w-full bg-slate-50 border-2 border-slate-100 rounded-xl py-3 pl-12 pr-4 outline-none focus:border-blue-500 focus:bg-white transition-all font-medium" value={password} onChange={e => setPassword(e.target.value)} />
+            <input id="login-password" required type={showPassword ? "text" : "password"} autoComplete="current-password" aria-label="Пароль" placeholder="Пароль" className="w-full bg-slate-50 border-2 border-slate-100 rounded-xl py-3 pl-12 pr-12 outline-none focus:border-blue-500 focus:bg-white transition-all font-medium" value={password} onChange={e => setPassword(e.target.value)} />
+            <button type="button" className="vm-password-toggle" aria-controls="login-password" aria-pressed={showPassword} aria-label={showPassword ? "Приховати пароль" : "Показати пароль"} onClick={() => setShowPassword(v => !v)}>{showPassword ? <EyeOff size={20}/> : <Eye size={20}/>}</button>
           </div>
           <button type="submit" disabled={loading} className="w-full bg-blue-600 hover:bg-blue-700 text-white py-4 rounded-xl font-black uppercase tracking-wide mt-4 shadow-lg shadow-blue-200 transition-all disabled:opacity-70">
             {loading ? 'Вхід...' : 'Увійти'}

@@ -1,8 +1,10 @@
+from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth.models import User
 from django.db import connection
 from django.test import TestCase, override_settings
+from django.utils import timezone
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import AccessToken
 
@@ -47,6 +49,33 @@ class FinanceWorkspaceTests(TestCase):
                 [self.company.id, visit.id, amount, payment_type, 'final', 'test payment', self.owner.id],
             )
             return cursor.lastrowid
+
+    def test_assignment_list_paginates_all_company_orders_and_filters(self):
+        now = timezone.now()
+        visits = []
+        for i in range(46):
+            visit = Visit.objects.create(company=self.company, client=f'Customer {i}', phone='0501234567', plate=f'AA{i:04d}AA')
+            Visit.objects.filter(pk=visit.pk).update(created_at=now - timedelta(days=i))
+            visits.append(visit)
+        outsider = User.objects.create_user(username='other-finance-company')
+        other_company = Company.objects.create(owner=outsider, name='Other STO', business_type='sto')
+        Visit.objects.create(company=other_company, client='Other company', phone='0501234567', plate='OTHER')
+        endpoint = '/api/finance/visit-assignments/'
+        response = self.client.get(endpoint)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['count'], 46)
+        self.assertEqual(response.data['pages'], 10)
+        self.assertEqual(len(response.data['results']), 5)
+        self.assertEqual(response.data['results'][0]['visit_id'], visits[0].id)
+        last = self.client.get(endpoint, {'page': 10})
+        self.assertEqual([row['visit_id'] for row in last.data['results']], [visits[-1].id])
+        found = self.client.get(endpoint, {'q': f'№{visits[-1].id}'})
+        self.assertEqual([row['visit_id'] for row in found.data['results']], [visits[-1].id])
+        day = timezone.localtime(now - timedelta(days=45)).date().isoformat()
+        dated = self.client.get(endpoint, {'date_from': day, 'date_to': day})
+        self.assertEqual([row['visit_id'] for row in dated.data['results']], [visits[-1].id])
+        self.assertEqual(self.client.get(endpoint, {'q': 'OTHER'}).data['count'], 0)
+        self.assertEqual(self.client.get(endpoint, {'date_from': 'invalid'}).status_code, 400)
 
     def test_bootstrap_single_entity_is_automatic(self):
         entities = bootstrap_company_finance(self.company, self.owner)

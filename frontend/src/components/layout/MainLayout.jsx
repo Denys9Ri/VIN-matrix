@@ -7,7 +7,7 @@ import MobileTablePolish from './MobileTablePolish';
 import SettingsProfileModalPolish from './SettingsProfileModalPolish';
 import SettingsSectionNav from './SettingsSectionNav';
 import '../../styles/settings-profile-modal.css';
-import { readTheme, nextTheme, storeTheme } from '../../utils/workspaceTheme.js';
+import { useSiteTheme } from '../../components/theme/SiteTheme.jsx';
 
 const SIDEBAR_STORAGE_KEY = 'vin-matrix:sidebar-collapsed';
 
@@ -49,12 +49,7 @@ const DesktopLayoutCompatibility = () => (
 
 const MainLayout = () => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [theme, setTheme] = useState(() => readTheme());
-  const toggleTheme = () => {
-    const next = nextTheme(theme);
-    setTheme(next);
-    storeTheme(next);
-  };
+  const { theme, toggleTheme } = useSiteTheme();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
     try {
       return localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true';

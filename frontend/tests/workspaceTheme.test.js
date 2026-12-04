@@ -22,14 +22,27 @@ test('storage failures do not prevent rendering', () => {
   assert.doesNotThrow(() => storeTheme('dark', storage));
 });
 
-test('night styles are workspace-only and screen-only', () => {
+test('night styles are global and screen-only', () => {
   const css = fs.readFileSync(new URL('../src/styles/sky-glass-dark.css', import.meta.url), 'utf8');
   assert.match(css, /@media screen/);
-  assert.match(css, /body:has\(\.vm-main-layout\[data-vm-theme="dark"\]\)/);
+  assert.match(css, /html\[data-vm-theme="dark"\]/);
   assert.doesNotMatch(css, /filter:\s*invert/);
   const layout = fs.readFileSync(new URL('../src/components/layout/MainLayout.jsx', import.meta.url), 'utf8');
   const header = fs.readFileSync(new URL('../src/components/layout/Header.jsx', import.meta.url), 'utf8');
   assert.match(layout, /data-vm-theme=\{theme\}/);
   assert.match(header, /onClick=\{onToggleTheme\}/);
   assert.match(header, /aria-pressed=\{theme === 'dark'\}/);
+});
+
+test('global theme covers routes outside the workspace and keeps analytics gradients', () => {
+  const root = fs.readFileSync(new URL('../src/main.jsx', import.meta.url), 'utf8');
+  const provider = fs.readFileSync(new URL('../src/components/theme/SiteTheme.jsx', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../src/styles/sky-glass-dark.css', import.meta.url), 'utf8');
+  assert.ok(root.includes('<SiteThemeProvider>'));
+  assert.ok(root.includes('<PublicThemeToggle />'));
+  assert.ok(provider.includes('document.documentElement.dataset.vmTheme = theme'));
+  assert.ok(css.includes('.vm-sky-register'));
+  assert.ok(css.includes('.vm-sky-login'));
+  assert.ok(css.includes('.vf-page'));
+  assert.ok(css.includes('.vm-analytics-bar-revenue { background:linear-gradient'));
 });

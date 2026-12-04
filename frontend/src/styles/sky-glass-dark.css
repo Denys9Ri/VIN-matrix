@@ -212,3 +212,19 @@
   html[data-vm-theme="dark"] .bm-parts-badge { color:#0f172a!important; }
 }
 @media print { .vm-public-theme-toggle,.vm-theme-toggle { display:none!important; } }
+
+/* Parts search: the light-theme shadow must not illuminate recent searches at night. */
+@media screen {
+  html[data-vm-theme="dark"] .vm-parts-search-form {
+    box-shadow: 0 4px 12px rgba(3, 10, 24, .40), 0 0 10px rgba(101, 199, 251, .09);
+  }
+  html[data-vm-theme="dark"] .vm-parts-search-recent {
+    position: relative;
+    margin-top: 4px;
+  }
+  @media (max-width: 767px) {
+    html[data-vm-theme="dark"] .vm-parts-search-form {
+      box-shadow: none;
+    }
+  }
+}

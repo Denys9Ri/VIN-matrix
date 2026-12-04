@@ -460,7 +460,7 @@ const UniversalSearch = () => {
       </div>
 
       <div className="mb-6 md:mb-8">
-        <form onSubmit={handleSearchFormSubmit} className="relative w-full shadow-xl shadow-slate-200/50 rounded-2xl mb-3">
+        <form onSubmit={handleSearchFormSubmit} className="vm-parts-search-form relative w-full shadow-xl shadow-slate-200/50 rounded-2xl mb-3">
           <Search className="absolute left-4 md:left-6 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
           <input 
             type="text" 
@@ -476,7 +476,7 @@ const UniversalSearch = () => {
 
         {/* ІСТОРІЯ ПОШУКУ (ТЕГИ) */}
         {searchHistory.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 px-1">
+          <div className="vm-parts-search-recent flex flex-wrap items-center gap-2 px-1">
             <span className="text-[10px] font-black uppercase text-slate-400 flex items-center gap-1">
               <History size={12}/> Нещодавні:
             </span>

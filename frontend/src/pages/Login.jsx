@@ -36,8 +36,8 @@ const Login = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4">
-      <div className="bg-white w-full max-w-md rounded-3xl p-8 shadow-2xl">
+    <div className="vm-sky-login min-h-screen flex items-center justify-center p-4">
+      <div className="vm-sky-login-card bg-white w-full max-w-md rounded-3xl p-8 shadow-2xl">
         <div className="flex flex-col items-center mb-8">
           <div className="bg-blue-600 p-4 rounded-2xl text-white mb-4 shadow-lg shadow-blue-200">
             <Boxes size={32} />

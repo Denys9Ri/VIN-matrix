@@ -228,7 +228,7 @@ export default function AcceptanceActDocumentPanel({
       position: 'fixed',
       left: '-12000px',
       top: '0',
-      width: '794px',
+      width: '1024px',
       height: '1123px',
       border: '0',
       opacity: '0.01',
@@ -239,9 +239,25 @@ export default function AcceptanceActDocumentPanel({
 
     try {
       const doc = await waitForIframeReady(iframe, html);
-      const target = doc.querySelector('.sheet') || doc.body;
+      const target = doc.querySelector('.sheet');
+      if (!target) throw new Error('Acceptance document sheet unavailable');
+      const exportStyle = doc.createElement('style');
+      exportStyle.textContent = '.sheet{width:190mm;min-height:0;margin:0;padding:0;background:#fff}.photo-section{break-inside:auto;page-break-inside:auto}.photo-card img{height:58mm;object-fit:contain}.logo{flex-shrink:0}.info,.company,.text-box,.terms{overflow-wrap:anywhere;min-width:0}';
+      doc.head.appendChild(exportStyle);
+      // html2pdf moves its clone into the application document, so iframe CSS
+      // must be made explicit before cloning. Preserve all evidence and text.
+      const clone = target.cloneNode(true);
+      const originals = [target, ...target.querySelectorAll('*')];
+      const copies = [clone, ...clone.querySelectorAll('*')];
+      originals.forEach((element, index) => {
+        const computed = doc.defaultView.getComputedStyle(element);
+        for (const property of computed) {
+          copies[index].style.setProperty(property, computed.getPropertyValue(property));
+        }
+      });
+      Object.assign(clone.style, { width: '190mm', minHeight: '0', height: 'auto', margin: '0', padding: '0' });
       const worker = window.html2pdf().set({
-        margin: 0,
+        margin: 10,
         filename: pdfFilename,
         image: { type: 'jpeg', quality: 0.96 },
         html2canvas: {
@@ -252,11 +268,11 @@ export default function AcceptanceActDocumentPanel({
           backgroundColor: '#ffffff',
           scrollX: 0,
           scrollY: 0,
-          windowWidth: Math.max(target.scrollWidth || 794, 794),
+          windowWidth: 1024,
         },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait', compress: true },
-        pagebreak: { mode: ['css', 'legacy'] },
-      }).from(target).toPdf();
+        pagebreak: { mode: ['css', 'legacy'], avoid: ['.photo-card', '.signatures', '.top', '.info'] },
+      }).from(clone).toPdf();
       return await worker.outputPdf('blob');
     } finally {
       iframe.remove();

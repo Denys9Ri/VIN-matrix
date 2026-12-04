@@ -397,7 +397,7 @@ const SectionTitle = ({ icon, title, subtitle, action }) => (
 
 const StoreAnalytics = ({ summary, chart, maxChartValue, products, topProductsByRevenue, topProductsByProfit, lowMarginProducts, deadStockItems, suppliers, supplierItems, clients, topClients, sleepingClients, debts, expenses, expenseCategories, expenseItems, onOpenExpense }) => (
   <>
-    <div id="overview-section" className="scroll-mt-28 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-8 gap-4 mb-6">
+    <div id="overview-section" className="vm-analytics-metrics scroll-mt-28 mb-6">
       <MetricCard icon={<Wallet size={15} />} label="Виручка" value={`${money(summary.revenue)} ₴`} tone="blue" />
       <MetricCard icon={<Package size={15} />} label="Закупка проданого" value={`${money(summary.cost)} ₴`} tone="slate" />
       <MetricCard icon={<TrendingUp size={15} />} label="Валовий прибуток" value={`${money(summary.gross_profit)} ₴`} sub={`Маржа ${percent(summary.margin_percent)}`} tone="emerald" />
@@ -473,7 +473,7 @@ const StoreAnalytics = ({ summary, chart, maxChartValue, products, topProductsBy
 
 const StoAnalytics = ({ summary, chart, maxChartValue, products, services, workPosts, suppliers, supplierItems, clients, debts, expenses, expenseCategories, expenseItems, mechanicItems, hasMechanics, expandedMechanicId, onToggleMechanic, onOpenExpense }) => (
   <>
-    <div id="overview-section" className="scroll-mt-28 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-8 gap-4 mb-6">
+    <div id="overview-section" className="vm-analytics-metrics scroll-mt-28 mb-6">
       <MetricCard icon={<Wallet size={15} />} label="Виручка" value={`${money(summary.revenue)} ₴`} tone="blue" />
       <MetricCard icon={<TrendingUp size={15} />} label="Валовий прибуток" value={`${money(summary.gross_profit)} ₴`} sub={`Маржа ${percent(summary.margin_percent)}`} tone="emerald" />
       <MetricCard icon={<CheckCircle2 size={15} />} label="Чистий прибуток" value={`${money(summary.net_profit)} ₴`} sub={`Після зарплат і витрат`} tone="green" />
@@ -621,27 +621,23 @@ const ChartPanel = ({ chart, maxChartValue }) => (
 
 const MetricCard = ({ icon, label, value, sub, tone = 'blue' }) => {
   const tones = {
-    blue: 'from-blue-600 to-sky-500 text-white shadow-blue-200/70',
-    emerald: 'from-emerald-600 to-teal-500 text-white shadow-emerald-200/70',
-    green: 'from-green-600 to-emerald-500 text-white shadow-emerald-200/70',
-    purple: 'from-purple-600 to-indigo-500 text-white shadow-purple-200/70',
-    red: 'from-rose-600 to-orange-500 text-white shadow-rose-200/70',
-    orange: 'from-orange-500 to-amber-400 text-white shadow-orange-200/70',
-    slate: 'from-slate-900 to-slate-700 text-white shadow-slate-200/70',
+    blue: 'bg-sky-100 text-sky-800',
+    emerald: 'bg-emerald-50 text-emerald-700',
+    green: 'bg-emerald-50 text-emerald-700',
+    purple: 'bg-indigo-50 text-indigo-700',
+    red: 'bg-rose-50 text-rose-700',
+    orange: 'bg-amber-50 text-amber-800',
+    slate: 'bg-slate-100 text-slate-700',
   };
+  const negative = /^\s*[-−]/.test(String(value));
   return (
-    <div className={`relative min-h-[156px] overflow-hidden rounded-[28px] bg-gradient-to-br p-4 shadow-xl ${tones[tone] || tones.blue}`}>
-      <div className="absolute right-[-32px] top-[-32px] h-28 w-28 rounded-full bg-white/15" />
-      <div className="relative flex h-full flex-col justify-between">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/18 text-white ring-1 ring-white/15">{icon}</div>
-        </div>
-        <div className="mt-5">
-          <p className="mb-1 text-[10px] font-black uppercase tracking-[0.16em] text-white/75">{label}</p>
-          <h3 className="break-words text-2xl font-black leading-tight md:text-3xl">{value}</h3>
-          {sub && <p className="mt-2 text-[11px] font-bold text-white/80">{sub}</p>}
-        </div>
+    <div className="vm-analytics-metric">
+      <div className="flex items-center gap-3">
+        <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${tones[tone] || tones.blue}`}>{icon}</div>
+        <p className="min-w-0 text-sm font-semibold leading-snug text-slate-500">{label}</p>
       </div>
+      <h3 className={`vm-analytics-value ${negative ? 'text-rose-700' : 'text-slate-900'}`}>{String(value).replace(/ /g, '\u00a0')}</h3>
+      {sub && <p className="text-xs font-medium leading-relaxed text-slate-500">{sub}</p>}
     </div>
   );
 };

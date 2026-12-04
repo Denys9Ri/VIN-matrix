@@ -14,6 +14,23 @@ function downloadBlob(blob, filename) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
+async function pdfErrorMessage(error) {
+  const response = error?.response;
+  const status = response?.status;
+  const requestId = response?.headers?.['x-request-id'];
+  let detail = '';
+  try {
+    const data = response?.data;
+    const body = data instanceof Blob ? JSON.parse(await data.text()) : data;
+    if (typeof body?.detail === 'string') detail = body.detail.slice(0, 240);
+  } catch { /* non-JSON server response */ }
+  const info = [status ? `HTTP ${status}` : '', requestId ? `ID: ${requestId}` : ''].filter(Boolean).join(' · ');
+  const message = status === 401 || status === 403
+    ? 'Немає доступу до документа. Увійдіть повторно або перевірте права.'
+    : detail || (error?.code === 'ECONNABORTED' ? 'Сервер не встиг сформувати PDF.' : error?.message === 'Invalid PDF response' ? 'Сервер повернув не PDF. Перевірте оновлення backend.' : 'Не вдалося сформувати PDF.');
+  return `${message}${info ? ' (' + info + ')' : ''} Скористайтеся «Друк» → «Зберегти як PDF».`;
+}
+
 export default function AcceptanceActDocumentPanel({
   visitId,
   locked = false,
@@ -175,8 +192,8 @@ export default function AcceptanceActDocumentPanel({
       if (!blob) return;
       downloadBlob(blob, pdfFilename);
       setNotice('PDF готовий і завантажений на пристрій.');
-    } catch {
-      setNotice('Не вдалося створити PDF. Спробуйте ще раз або скористайтеся «Друк» → «Зберегти як PDF».');
+    } catch (error) {
+      setNotice(await pdfErrorMessage(error));
     } finally {
       setPdfAction('');
     }
@@ -214,7 +231,7 @@ export default function AcceptanceActDocumentPanel({
         downloadBlob(file, pdfFilename);
         setNotice('Не вдалося відкрити меню відправлення. PDF завантажено на пристрій.');
       } else if (error?.name !== 'AbortError') {
-        setNotice('Не вдалося підготувати PDF. Спробуйте завантажити його або скористайтеся друком.');
+        setNotice(await pdfErrorMessage(error));
       }
     } finally {
       setPdfAction('');

@@ -225,6 +225,13 @@ class VisitAcceptancePhotoTests(TestCase):
         self.assertTrue(response.content.startswith(b'%PDF-'))
         self.assertIn('attachment', response['Content-Disposition'])
         self.assertIn('no-store', response['Cache-Control'])
+        # Exercise the normal production path as well, without mocking either renderer.
+        with patch.dict('os.environ', {'ACCEPTANCE_PDF_RENDERER': 'portable'}):
+            normal = self.client.get(endpoint, {'download': 'pdf'})
+        self.assertEqual(normal.status_code, 200)
+        self.assertEqual(normal['Content-Type'], 'application/pdf')
+        self.assertTrue(normal.content.startswith(b'%PDF-'))
+        self.assertGreater(len(normal.content), 5000)
         preview = self.client.get(endpoint)
         self.assertEqual(preview.status_code, 200)
         self.assertIn('Акт приймання автомобіля', preview.content.decode('utf-8'))

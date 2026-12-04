@@ -341,9 +341,9 @@ class AcceptanceActDocumentView(APIView):
 
         download_pdf = request.query_params.get('download') == 'pdf'
         auto_print = not download_pdf and request.query_params.get('print') == '1'
-        html = build_acceptance_document_html(request, company, visit, act, auto_print=auto_print, for_pdf=download_pdf)
         if download_pdf:
             try:
+                html = build_acceptance_document_html(request, company, visit, act, auto_print=False, for_pdf=True)
                 payload = render_acceptance_pdf(html)
             except Exception:
                 logger.exception('Acceptance PDF render failed for visit %s', visit.id)
@@ -351,6 +351,7 @@ class AcceptanceActDocumentView(APIView):
             response = HttpResponse(payload, content_type='application/pdf')
             response['Content-Disposition'] = f'attachment; filename="Akt-pryimannia-{visit.id}.pdf"'
         else:
+            html = build_acceptance_document_html(request, company, visit, act, auto_print=auto_print)
             response = HttpResponse(html, content_type='text/html; charset=utf-8')
             response['Content-Disposition'] = f'inline; filename="acceptance-act-{visit.id}.html"'
         response['Cache-Control'] = 'private, no-store'

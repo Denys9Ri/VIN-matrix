@@ -29,22 +29,26 @@ def _render_chromium(html):
             browser.close()
 
 
+def _render_portable(html):
+    from .acceptance_pdf_portable import render_portable_pdf
+    return render_portable_pdf(html)
+
+
 def render_acceptance_pdf(html):
     import os
-    from .acceptance_pdf_portable import render_portable_pdf
 
-    # The default is independent of browser binaries, shared memory and
-    # browser startup permissions. Native printing remains opt-in.
-    engines = [render_portable_pdf, _render_chromium]
+    # Explicit engine labels keep error handling independent of callable attributes.
+    # Import each optional engine only when it is actually attempted.
+    engines = [('portable', _render_portable), ('chromium', _render_chromium)]
     if os.environ.get('ACCEPTANCE_PDF_RENDERER', '').lower() == 'chromium':
         engines.reverse()
-    for index, render in enumerate(engines):
+    for index, (name, render) in enumerate(engines):
         try:
             payload = render(html)
-            if not payload.startswith(b'%PDF-'):
+            if not isinstance(payload, bytes) or not payload.startswith(b'%PDF-'):
                 raise ValueError('Renderer did not return a PDF')
             return payload
-        except Exception as exc:
-            logger.warning('Acceptance PDF renderer %s failed (%s)', render.__name__, type(exc).__name__)
+        except Exception:
+            logger.exception('Acceptance PDF renderer %s failed', name)
             if index == len(engines) - 1:
                 raise

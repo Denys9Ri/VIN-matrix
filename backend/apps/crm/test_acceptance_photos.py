@@ -241,6 +241,33 @@ class VisitAcceptancePhotoTests(TestCase):
         other.force_authenticate(outsider)
         self.assertEqual(other.get(endpoint, {'download': 'pdf'}).status_code, 404)
 
+    def test_html_export_is_available_when_pdf_rendering_fails(self):
+        self.assertEqual(self.upload_photo('damages').status_code, 201)
+        self.assertEqual(self.complete_act().status_code, 200)
+        endpoint = f'/api/visit-acceptance-act/document/{self.visit.id}/'
+        with patch('apps.crm.acceptance_document_views.render_acceptance_pdf', side_effect=RuntimeError('PDF unavailable')) as render:
+            failed = self.client.get(endpoint, {'download': 'pdf'})
+            self.assertEqual(failed.status_code, 503)
+            self.assertEqual(failed.data['code'], 'acceptance_pdf_unavailable')
+            self.assertIn('no-store', failed['Cache-Control'])
+            response = self.client.get(endpoint, {'download': 'html'})
+            self.assertEqual(render.call_count, 1)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('text/html', response['Content-Type'])
+        self.assertIn('attachment', response['Content-Disposition'])
+        self.assertIn('.html', response['Content-Disposition'])
+        self.assertIn('no-store', response['Cache-Control'])
+        html = response.content.decode('utf-8')
+        self.assertIn('data:image/jpeg;base64,', html)
+        self.assertIn('Друк / зберегти PDF', html)
+        self.assertIn('Акт приймання автомобіля', html)
+        self.assertIn('Код фіксації:', html)
+        outsider = User.objects.create_user(username='html-outsider')
+        Company.objects.create(name='Other HTML STO', owner=outsider)
+        other = APIClient()
+        other.force_authenticate(outsider)
+        self.assertEqual(other.get(endpoint, {'download': 'html'}).status_code, 404)
+
     def test_completed_act_is_immutable_until_owner_opens_audited_correction(self):
         upload = self.upload_photo('damages')
         self.assertEqual(upload.status_code, 201)

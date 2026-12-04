@@ -27,7 +27,7 @@ class Node:
     def text(self):
         if self.tag == 'br':
             return '\n'
-        return ''.join(child.text() if isinstance(child, Node) else child for child in self.children).strip()
+        return ''.join(child.text() if isinstance(child, Node) else child for child in self.children)
 
     def nodes(self):
         return [child for child in self.children if isinstance(child, Node)]
@@ -117,7 +117,7 @@ def render_portable_pdf(html):
         return Image(stream, width=w * scale, height=h * scale)
 
     def table(rows, widths, boxed=False):
-        result = Table(rows, colWidths=widths, hAlign='LEFT')
+        result = Table(rows, colWidths=widths, hAlign='LEFT', splitInRow=1)
         commands = [('VALIGN', (0, 0), (-1, -1), 'TOP'),
                     ('TOPPADDING', (0, 0), (-1, -1), 5),
                     ('BOTTOMPADDING', (0, 0), (-1, -1), 5)]

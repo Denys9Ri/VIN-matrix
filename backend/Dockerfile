@@ -18,7 +18,9 @@ RUN pip install --no-cache-dir -r requirements.txt \
     && rm -rf /var/lib/apt/lists/*
 
 COPY . .
-RUN chmod +x /app/docker-entrypoint.sh
+# Verify the PDF engine in the deployed image, not only on the CI host.
+RUN python -m apps.crm.acceptance_pdf_smoke \
+    && chmod +x /app/docker-entrypoint.sh
 
 EXPOSE 8000
 

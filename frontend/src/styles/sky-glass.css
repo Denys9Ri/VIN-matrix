@@ -157,8 +157,62 @@ body:has(.vm-main-layout) {
 .vm-sky-login .text-blue-600 { color: #116e9f; }
 .vm-sky-login input { background-color: #f4faff; border-color: #d8e8f3; font-size: 16px; }
 .vm-sky-login input:focus { background-color: white; border-color: #2685b7; box-shadow: 0 0 0 3px #7dd3fc44; }
-.vm-analytics-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-.vm-analytics-metric { min-width: 0; min-height: 130px; padding: 18px; border-radius: 20px; border: 1px solid #d8e8f3; background: white; box-shadow: 0 4px 18px #24659712; display: flex; flex-direction: column; gap: 10px; }
-.vm-analytics-value { font-size: clamp(1.125rem, 1.6vw, 1.65rem); font-weight: 750; line-height: 1.2; font-variant-numeric: tabular-nums; letter-spacing: -.045em; white-space: nowrap; overflow-x: auto; }
-@media (max-width: 1199px) { .vm-analytics-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 480px) { .vm-analytics-metrics { grid-template-columns: minmax(0, 1fr); gap: 10px; } }
+/* Analytics — compact, color-rich glass cards inspired by the reference.
+   Use available content width rather than viewport breakpoints; never force eight columns. */
+.vm-analytics-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(220px, calc((100% - 42px) / 4))), 1fr));
+  gap: 14px;
+}
+.vm-analytics-metric {
+  --vm-metric-light: #257da6;
+  --vm-metric-mid: #17567e;
+  --vm-metric-dark: #123b5a;
+  min-width: 0;
+  min-height: 132px;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: 20px;
+  border: 1px solid rgba(255,255,255,.24);
+  background: radial-gradient(ellipse at 100% 0%, rgba(255,255,255,.17), transparent 60%),
+              linear-gradient(145deg, var(--vm-metric-light), var(--vm-metric-mid) 52%, var(--vm-metric-dark));
+  color: white;
+  box-shadow: 0 6px 16px rgba(31,60,90,.12), inset 0 1px 0 rgba(255,255,255,.13);
+}
+.vm-analytics-metric[data-tone="emerald"] { --vm-metric-light: #20877b; --vm-metric-mid: #14675d; --vm-metric-dark: #104740; }
+.vm-analytics-metric[data-tone="green"] { --vm-metric-light: #29865f; --vm-metric-mid: #1a6547; --vm-metric-dark: #12452e; }
+.vm-analytics-metric[data-tone="purple"] { --vm-metric-light: #7764b4; --vm-metric-mid: #59448b; --vm-metric-dark: #3c3065; }
+.vm-analytics-metric[data-tone="red"] { --vm-metric-light: #bc5578; --vm-metric-mid: #963b58; --vm-metric-dark: #662d49; }
+.vm-analytics-metric[data-tone="orange"] { --vm-metric-light: #a96a2b; --vm-metric-mid: #86501f; --vm-metric-dark: #613c1d; }
+.vm-analytics-metric[data-tone="slate"] { --vm-metric-light: #52687c; --vm-metric-mid: #3c5065; --vm-metric-dark: #253749; }
+.vm-analytics-metric-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.vm-analytics-label { min-width: 0; font-size: .8125rem; font-weight: 650; line-height: 1.3; color: #fff; overflow-wrap: anywhere; }
+.vm-analytics-icon { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 11px; color: #fff; background: rgba(255,255,255,.13); border: 1px solid rgba(255,255,255,.22); }
+.vm-analytics-value {
+  margin: 0;
+  font-size: 1.6rem;
+  font-size: clamp(.875rem, calc(100cqi / var(--vm-value-length, 10) * 1.42), 1.85rem);
+  font-weight: 750;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.035em;
+  color: #fff;
+  white-space: nowrap;
+  overflow-x: auto;
+}
+.vm-analytics-sub { color: #f4f8fc; font-size: .75rem; font-weight: 500; line-height: 1.4; }
+.vm-analytics-hero { background: radial-gradient(ellipse at 100% 0%, #895d86 0%, transparent 62%), linear-gradient(135deg, #153c5a, #22668b); }
+.vm-main-layout .vm-analytics-panel { border-color: #d8e8f3; box-shadow: 0 5px 20px rgba(36,101,151,.08); }
+.vm-analytics-chart { background: linear-gradient(180deg, #f0f8fd, #fff); }
+.vm-analytics-bar-revenue { background: linear-gradient(180deg, #8ad5fa, #278ab9); }
+.vm-analytics-bar-profit { background: linear-gradient(180deg, #96dfc8, #278a75); }
+@media (max-width: 480px) {
+  .vm-analytics-metrics { gap: 10px; }
+  .vm-analytics-metric { min-height: 120px; padding: 14px 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vm-analytics-bar-revenue, .vm-analytics-bar-profit { transition-duration: 0s; }
+}

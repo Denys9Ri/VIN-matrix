@@ -125,6 +125,9 @@ html[data-vm-theme="dark"] .vm-visit-date-time-field:focus-within {
   padding: 0;
   text-align: left;
 }
+.vm-visit-date-time-display {
+  display: none;
+}
 @media (max-width: 639px) {
   .vm-visit-date-time {
     grid-template-columns: minmax(0, 1fr);
@@ -132,8 +135,37 @@ html[data-vm-theme="dark"] .vm-visit-date-time-field:focus-within {
   .vm-visit-date-time-field {
     min-height: 48px;
     font-size: 16px;
+    position: relative;
+  }
+  /* The ordinary text layer is vertically centered regardless of WebKit's
+     native date/time text metrics. The real input covers the entire field
+     and remains focusable, required, and tappable. */
+  .vm-visit-date-time-display {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    line-height: 1.25;
+    pointer-events: none;
+  }
+  .vm-visit-date-time-display > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .vm-visit-date-time-display > svg {
+    flex: none;
+    opacity: .75;
   }
   .vm-visit-date-time-field .vm-visit-native-date-time {
-    height: 44px;
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
   }
 }

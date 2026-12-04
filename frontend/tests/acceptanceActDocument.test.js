@@ -34,3 +34,13 @@ test('PDF generation preserves pending owner terms before export', () => {
   assert.match(source, /dirty && canEdit && !effectiveLocked/);
   assert.match(source, /await saveTerms\(\{ silent: true \}\)/);
 });
+
+
+test('standalone HTML can be downloaded and shared independently of PDF', () => {
+  assert.match(source, /\?download=html/);
+  assert.match(source, /Завантажити HTML/);
+  assert.match(source, /Поділитися HTML/);
+  assert.match(source, /downloadBlob\(blob, htmlFilename\)/);
+  assert.match(source, /new File\(\[blob\], htmlFilename, \{ type: 'text\/html' \}\)/);
+  assert.match(source, /Akt-pryimannia-\$\{visitId \|\| 'auto'\}\.html/);
+});

@@ -195,7 +195,7 @@ def _text_section(title, value):
     return f"<section class='text-section'><div class='section-title'>{_txt(title)}</div><div class='text-box'>{_nl2br(value)}</div></section>"
 
 
-def build_acceptance_document_html(request, company, visit, act, auto_print=False, for_pdf=False):
+def build_acceptance_document_html(request, company, visit, act, auto_print=False, for_pdf=False, standalone=False):
     vehicle = _vehicle_payload(visit)
     photo_html, photos = _photo_sections(company, visit)
     revision_count = VisitAcceptanceActRevision.objects.filter(company=company, visit=visit).count()
@@ -209,7 +209,7 @@ def build_acceptance_document_html(request, company, visit, act, auto_print=Fals
     logo = ''
     try:
         if company.logo:
-            if for_pdf:
+            if for_pdf or standalone:
                 # Embed only the company's stored image. Chromium does not fetch remote URLs.
                 with company.logo.open('rb') as source:
                     image = ImageOps.exif_transpose(Image.open(source)).convert('RGBA')
@@ -339,21 +339,26 @@ class AcceptanceActDocumentView(APIView):
         if not act:
             return Response({'detail': 'Спочатку збережіть акт приймання.'}, status=409)
 
-        download_pdf = request.query_params.get('download') == 'pdf'
-        auto_print = not download_pdf and request.query_params.get('print') == '1'
+        export_format = request.query_params.get('download')
+        download_pdf = export_format == 'pdf'
+        download_html = export_format in {'html', '1'}
+        auto_print = not (download_pdf or download_html) and request.query_params.get('print') == '1'
         if download_pdf:
             try:
                 html = build_acceptance_document_html(request, company, visit, act, auto_print=False, for_pdf=True)
                 payload = render_acceptance_pdf(html)
             except Exception:
-                logger.exception('Acceptance PDF render failed for visit %s', visit.id)
-                return Response({'detail': 'Не вдалося сформувати PDF. Скористайтеся друком або спробуйте ще раз.'}, status=503)
+                logger.exception('Acceptance PDF render failed for visit %s; request_id=%s', visit.id, getattr(request, 'request_id', '-'))
+                response = Response({'detail': 'Не вдалося сформувати PDF. Доступний HTML або друк.', 'code': 'acceptance_pdf_unavailable', 'request_id': getattr(request, 'request_id', '-')}, status=503)
+                response['Cache-Control'] = 'private, no-store'
+                return response
             response = HttpResponse(payload, content_type='application/pdf')
             response['Content-Disposition'] = f'attachment; filename="Akt-pryimannia-{visit.id}.pdf"'
         else:
-            html = build_acceptance_document_html(request, company, visit, act, auto_print=auto_print)
+            html = build_acceptance_document_html(request, company, visit, act, auto_print=auto_print, standalone=download_html)
             response = HttpResponse(html, content_type='text/html; charset=utf-8')
-            response['Content-Disposition'] = f'inline; filename="acceptance-act-{visit.id}.html"'
+            disposition = 'attachment' if download_html else 'inline'
+            response['Content-Disposition'] = f'{disposition}; filename="Akt-pryimannia-{visit.id}.html"'
         response['Cache-Control'] = 'private, no-store'
         response['X-Content-Type-Options'] = 'nosniff'
         try:
@@ -361,10 +366,10 @@ class AcceptanceActDocumentView(APIView):
                 company=company,
                 user=request.user,
                 visit=visit,
-                action_type='document_printed' if auto_print or download_pdf else 'document_viewed',
-                title='Акт приймання авто завантажено у PDF' if download_pdf else ('Акт приймання авто надруковано' if auto_print else 'Акт приймання авто переглянуто'),
+                action_type='document_downloaded' if download_pdf or download_html else ('document_printed' if auto_print else 'document_viewed'),
+                title=f'Акт приймання авто завантажено у {"PDF" if download_pdf else "HTML"}' if download_pdf or download_html else ('Акт приймання авто надруковано' if auto_print else 'Акт приймання авто переглянуто'),
                 description=f'Акт приймання авто №{visit.id}',
-                metadata={'document_type': 'acceptance_act', 'visit_id': visit.id},
+                metadata={'document_type': 'acceptance_act', 'visit_id': visit.id, 'format': 'pdf' if download_pdf else 'html'},
             )
         except Exception:
             pass

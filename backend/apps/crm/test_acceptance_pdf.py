@@ -6,9 +6,13 @@ from django.test import SimpleTestCase
 from PIL import Image
 
 from .acceptance_pdf import _render_chromium, render_acceptance_pdf
+from .acceptance_pdf_smoke import run_smoke
 
 
 class AcceptancePdfRenderTests(SimpleTestCase):
+    def test_portable_production_image_smoke(self):
+        self.assertTrue(run_smoke().startswith(b'%PDF-'))
+
     def test_native_print_renders_multiple_pages_with_embedded_photos(self):
         stream = io.BytesIO()
         Image.new('RGB', (600, 900), 'steelblue').save(stream, format='JPEG')

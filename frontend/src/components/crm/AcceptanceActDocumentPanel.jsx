@@ -17,18 +17,19 @@ function downloadBlob(blob, filename) {
 async function pdfErrorMessage(error) {
   const response = error?.response;
   const status = response?.status;
-  const requestId = response?.headers?.['x-request-id'];
+  let requestId = response?.headers?.['x-request-id'];
   let detail = '';
   try {
     const data = response?.data;
     const body = data instanceof Blob ? JSON.parse(await data.text()) : data;
     if (typeof body?.detail === 'string') detail = body.detail.slice(0, 240);
+    if (!requestId && typeof body?.request_id === 'string') requestId = body.request_id;
   } catch { /* non-JSON server response */ }
   const info = [status ? `HTTP ${status}` : '', requestId ? `ID: ${requestId}` : ''].filter(Boolean).join(' · ');
   const message = status === 401 || status === 403
     ? 'Немає доступу до документа. Увійдіть повторно або перевірте права.'
     : detail || (error?.code === 'ECONNABORTED' ? 'Сервер не встиг сформувати PDF.' : error?.message === 'Invalid PDF response' ? 'Сервер повернув не PDF. Перевірте оновлення backend.' : 'Не вдалося сформувати PDF.');
-  return `${message}${info ? ' (' + info + ')' : ''} Скористайтеся «Друк» → «Зберегти як PDF».`;
+  return `${message}${info ? ' (' + info + ')' : ''} Можна скористатися HTML або «Друк» → «Зберегти як PDF».`;
 }
 
 export default function AcceptanceActDocumentPanel({
@@ -57,6 +58,9 @@ export default function AcceptanceActDocumentPanel({
   const effectiveLocked = Boolean(locked);
   const effectiveHasAct = Boolean(hasAct || serverHasAct);
   const pdfFilename = `Akt-pryimannia-${visitId || 'auto'}.pdf`;
+  const htmlFilename = `Akt-pryimannia-${visitId || 'auto'}.html`;
+  const [preparedHtml, setPreparedHtml] = useState(null);
+  useEffect(() => { setPreparedHtml(null); }, [visitId, terms, locked]);
 
   const changeTerms = (value) => {
     setTerms(value);
@@ -183,6 +187,64 @@ export default function AcceptanceActDocumentPanel({
 
   const createPdfBlob = preparePdf;
 
+  const prepareHtml = async () => {
+    if (!visitId || !effectiveHasAct) return null;
+    if (dirty && canEdit && !effectiveLocked) {
+      const ok = await saveTerms({ silent: true });
+      if (!ok) return null;
+    }
+    const { data } = await api.get(`/api/visit-acceptance-act/document/${visitId}/?download=html`, { responseType: 'text', timeout: 60000 });
+    if (typeof data !== 'string' || !/<main\s+class=['"]sheet['"]/.test(data)) {
+      throw new Error('Invalid acceptance HTML');
+    }
+    return new Blob([data], { type: 'text/html;charset=utf-8' });
+  };
+
+  const exportHtml = async (share = false) => {
+    if (pdfAction) return;
+    setPdfAction(share ? 'share-html' : 'download-html');
+    setNotice('Готуємо HTML-документ...');
+    let file;
+    try {
+      const blob = share && preparedHtml?.visitId === visitId && preparedHtml?.terms === terms
+        ? preparedHtml.file : await prepareHtml();
+      if (!blob) return;
+      if (!share) {
+        downloadBlob(blob, htmlFilename);
+        setNotice('HTML завантажено. Відкрийте файл у браузері для перегляду або друку в PDF.');
+        return;
+      }
+      if (typeof File !== 'undefined') file = new File([blob], htmlFilename, { type: 'text/html' });
+      let supported = false;
+      try { supported = Boolean(file && navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))); } catch { /* unsupported file type */ }
+      if (!supported) {
+        downloadBlob(blob, htmlFilename);
+        setPreparedHtml(null);
+        setNotice('HTML завантажено. Прикріпіть файл у потрібному месенджері вручну.');
+        return;
+      }
+      await navigator.share({ title: `Акт приймання №${visitId}`, files: [file] });
+      setPreparedHtml(null);
+      setNotice('HTML передано в системне меню «Поділитися».');
+    } catch (error) {
+      if (file && error?.name === 'NotAllowedError' && !preparedHtml) {
+        setPreparedHtml({ file, visitId, terms });
+        setNotice('HTML готовий. Натисніть «Поділитися HTML» ще раз.');
+      } else if (file && error?.name !== 'AbortError') {
+        downloadBlob(file, htmlFilename);
+        setPreparedHtml(null);
+        setNotice('HTML завантажено. Прикріпіть його у месенджері вручну.');
+      } else if (error?.name === 'AbortError') {
+        setPreparedHtml(null);
+        setNotice('Відправлення скасовано.');
+      } else {
+        setNotice('Не вдалося отримати HTML акта. Перевірте з’єднання та права доступу.');
+      }
+    } finally {
+      setPdfAction('');
+    }
+  };
+
   const downloadPdf = async () => {
     if (pdfAction) return;
     setPdfAction('download');
@@ -289,7 +351,12 @@ export default function AcceptanceActDocumentPanel({
         <button type="button" onClick={downloadPdf} disabled={!effectiveHasAct || Boolean(pdfAction)} className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-xs font-black uppercase text-white shadow-md shadow-blue-100 hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40"><Download size={16}/>{pdfAction === 'download' ? 'Формуємо...' : 'Завантажити PDF'}</button>
         <button type="button" onClick={sharePdf} disabled={!effectiveHasAct || Boolean(pdfAction)} className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-xs font-black uppercase text-white shadow-md shadow-emerald-100 hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"><Share2 size={16}/>{pdfAction === 'share' ? 'Готуємо...' : 'Поділитися PDF'}</button>
       </div>
-      <p className="mt-3 text-[11px] font-semibold leading-relaxed text-slate-400">PDF формується на сервері з друкованого макета цього акта. На телефоні «Поділитися PDF» відкриває системне меню, де можна обрати Telegram, Viber, WhatsApp, пошту або інший застосунок.</p>
+      <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white/70 p-3">
+        <span className="mr-auto text-xs font-semibold text-slate-600">Резервний формат · HTML</span>
+        <button type="button" onClick={() => exportHtml(false)} disabled={!effectiveHasAct || Boolean(pdfAction)} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-blue-700 disabled:opacity-40"><Download size={15}/>{pdfAction === 'download-html' ? 'Готуємо...' : 'Завантажити HTML'}</button>
+        <button type="button" onClick={() => exportHtml(true)} disabled={!effectiveHasAct || Boolean(pdfAction)} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-700 disabled:opacity-40"><Share2 size={15}/>{pdfAction === 'share-html' ? 'Готуємо...' : 'Поділитися HTML'}</button>
+      </div>
+      <p className="mt-3 text-[11px] font-semibold leading-relaxed text-slate-500">PDF формується на сервері. HTML — самостійний документ з фотографіями, який відкривається у браузері та не потребує генератора PDF. У ньому можна обрати «Друк / зберегти PDF». Якщо пристрій не підтримує надсилання файлів, завантажте документ і прикріпіть його вручну.</p>
     </section>
   );
 }

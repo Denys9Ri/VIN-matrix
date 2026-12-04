@@ -1,7 +1,7 @@
 """Print the authenticated acceptance act HTML with Chromium."""
 import logging
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger('vin_matrix.api')
 
 
 def _render_chromium(html):
@@ -49,6 +49,7 @@ def render_acceptance_pdf(html):
                 raise ValueError('Renderer did not return a PDF')
             return payload
         except Exception:
+            # The configured VIN Matrix logger attaches the request ID.
             logger.exception('Acceptance PDF renderer %s failed', name)
             if index == len(engines) - 1:
                 raise

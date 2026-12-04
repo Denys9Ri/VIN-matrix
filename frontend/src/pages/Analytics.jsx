@@ -289,14 +289,14 @@ const Analytics = () => {
 
 const Header = ({ title, subtitle, period, isStore, summary = {}, timeFilter, setTimeFilter, dateFrom, setDateFrom, dateTo, setDateTo }) => (
   <div className="mb-5 overflow-hidden rounded-[34px] border border-slate-200 bg-white shadow-xl shadow-slate-200/60">
-    <div className="relative bg-gradient-to-br from-slate-950 via-blue-950 to-sky-700 px-5 py-6 text-white md:px-8 md:py-7">
+    <div className="vm-analytics-hero relative px-5 py-6 text-white md:px-8 md:py-7">
       <div className="absolute inset-0 opacity-20 [background-image:radial-gradient(circle_at_20%_20%,white,transparent_26%),radial-gradient(circle_at_80%_0%,#38bdf8,transparent_30%)]" />
       <div className="relative flex flex-col 2xl:flex-row 2xl:items-end 2xl:justify-between gap-6">
         <div className="min-w-0">
           <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.18em] text-blue-100">
             <BarChart size={14} /> Premium dashboard
           </div>
-          <h1 className="mt-4 text-3xl font-black uppercase italic leading-tight md:text-5xl">Аналітика</h1>
+          <h1 className="mt-4 text-3xl font-bold leading-tight tracking-tight md:text-4xl">Аналітика</h1>
           <p className="mt-3 max-w-3xl text-sm font-bold leading-relaxed text-blue-100 md:text-base">{subtitle}</p>
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <span className="rounded-2xl border border-white/15 bg-white/10 px-3 py-2 text-[11px] font-black uppercase tracking-widest text-white">{isStore ? 'Магазин' : 'СТО'}</span>
@@ -397,7 +397,7 @@ const SectionTitle = ({ icon, title, subtitle, action }) => (
 
 const StoreAnalytics = ({ summary, chart, maxChartValue, products, topProductsByRevenue, topProductsByProfit, lowMarginProducts, deadStockItems, suppliers, supplierItems, clients, topClients, sleepingClients, debts, expenses, expenseCategories, expenseItems, onOpenExpense }) => (
   <>
-    <div id="overview-section" className="scroll-mt-28 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-8 gap-4 mb-6">
+    <div id="overview-section" className="vm-analytics-metrics scroll-mt-28 mb-6">
       <MetricCard icon={<Wallet size={15} />} label="Виручка" value={`${money(summary.revenue)} ₴`} tone="blue" />
       <MetricCard icon={<Package size={15} />} label="Закупка проданого" value={`${money(summary.cost)} ₴`} tone="slate" />
       <MetricCard icon={<TrendingUp size={15} />} label="Валовий прибуток" value={`${money(summary.gross_profit)} ₴`} sub={`Маржа ${percent(summary.margin_percent)}`} tone="emerald" />
@@ -473,7 +473,7 @@ const StoreAnalytics = ({ summary, chart, maxChartValue, products, topProductsBy
 
 const StoAnalytics = ({ summary, chart, maxChartValue, products, services, workPosts, suppliers, supplierItems, clients, debts, expenses, expenseCategories, expenseItems, mechanicItems, hasMechanics, expandedMechanicId, onToggleMechanic, onOpenExpense }) => (
   <>
-    <div id="overview-section" className="scroll-mt-28 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-8 gap-4 mb-6">
+    <div id="overview-section" className="vm-analytics-metrics scroll-mt-28 mb-6">
       <MetricCard icon={<Wallet size={15} />} label="Виручка" value={`${money(summary.revenue)} ₴`} tone="blue" />
       <MetricCard icon={<TrendingUp size={15} />} label="Валовий прибуток" value={`${money(summary.gross_profit)} ₴`} sub={`Маржа ${percent(summary.margin_percent)}`} tone="emerald" />
       <MetricCard icon={<CheckCircle2 size={15} />} label="Чистий прибуток" value={`${money(summary.net_profit)} ₴`} sub={`Після зарплат і витрат`} tone="green" />
@@ -595,7 +595,7 @@ const ExpensesSection = ({ expenses, categories, items, onOpen, title }) => (
 const ChartPanel = ({ chart, maxChartValue }) => (
   <Panel title="Динаміка" icon={<Calendar size={16} className="text-blue-500" />} subtitle="Виручка і чистий прибуток у вибраному періоді.">
     {chart.length > 0 ? (
-      <div className="h-[340px] w-full overflow-x-auto rounded-[28px] border border-slate-100 bg-gradient-to-b from-slate-50 to-white px-4 pt-10 pb-4">
+      <div className="vm-analytics-chart h-[340px] w-full overflow-x-auto rounded-[20px] border border-slate-100 px-4 pt-10 pb-4">
         <div className="flex h-full min-w-[720px] items-end justify-center gap-3 md:gap-5">
           {chart.map((item, idx) => {
             const revenueHeight = Math.max((Number(item.revenue || 0) / maxChartValue) * 100, 2);
@@ -606,8 +606,8 @@ const ChartPanel = ({ chart, maxChartValue }) => (
                   {money(item.revenue)} ₴ · чистий {money(item.net_profit)} ₴
                 </div>
                 <div className="flex h-full w-full items-end justify-center gap-1.5">
-                  <div className="w-1/2 rounded-t-2xl bg-blue-600 transition-all duration-500" style={{ height: `${revenueHeight}%` }} />
-                  <div className="w-1/2 rounded-t-2xl bg-emerald-500 transition-all duration-500" style={{ height: `${netHeight}%` }} />
+                  <div className="vm-analytics-bar-revenue w-1/2 rounded-t-lg transition-all duration-500" style={{ height: `${revenueHeight}%` }} />
+                  <div className="vm-analytics-bar-profit w-1/2 rounded-t-lg transition-all duration-500" style={{ height: `${netHeight}%` }} />
                 </div>
                 <span className="mt-2 w-full truncate text-center text-[10px] font-black uppercase text-slate-400">{item.label}</span>
               </div>
@@ -620,37 +620,25 @@ const ChartPanel = ({ chart, maxChartValue }) => (
 );
 
 const MetricCard = ({ icon, label, value, sub, tone = 'blue' }) => {
-  const tones = {
-    blue: 'from-blue-600 to-sky-500 text-white shadow-blue-200/70',
-    emerald: 'from-emerald-600 to-teal-500 text-white shadow-emerald-200/70',
-    green: 'from-green-600 to-emerald-500 text-white shadow-emerald-200/70',
-    purple: 'from-purple-600 to-indigo-500 text-white shadow-purple-200/70',
-    red: 'from-rose-600 to-orange-500 text-white shadow-rose-200/70',
-    orange: 'from-orange-500 to-amber-400 text-white shadow-orange-200/70',
-    slate: 'from-slate-900 to-slate-700 text-white shadow-slate-200/70',
-  };
+  const amount = String(value).replace(/[\s\u00a0\u202f]+/g, '\u00a0');
+  const negative = /^[-−]/.test(amount);
   return (
-    <div className={`relative min-h-[156px] overflow-hidden rounded-[28px] bg-gradient-to-br p-4 shadow-xl ${tones[tone] || tones.blue}`}>
-      <div className="absolute right-[-32px] top-[-32px] h-28 w-28 rounded-full bg-white/15" />
-      <div className="relative flex h-full flex-col justify-between">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/18 text-white ring-1 ring-white/15">{icon}</div>
-        </div>
-        <div className="mt-5">
-          <p className="mb-1 text-[10px] font-black uppercase tracking-[0.16em] text-white/75">{label}</p>
-          <h3 className="break-words text-2xl font-black leading-tight md:text-3xl">{value}</h3>
-          {sub && <p className="mt-2 text-[11px] font-bold text-white/80">{sub}</p>}
-        </div>
+    <div className="vm-analytics-metric" data-tone={negative ? 'red' : tone}>
+      <div className="vm-analytics-metric-head">
+        <p className="vm-analytics-label">{label}</p>
+        <span className="vm-analytics-icon">{icon}</span>
       </div>
+      <h3 className="vm-analytics-value" style={{ '--vm-value-length': Math.max(8, amount.length) }} title={String(value)}>{amount}</h3>
+      {sub && <p className="vm-analytics-sub">{sub}</p>}
     </div>
   );
 };
 
 const Panel = ({ title, subtitle, icon, children, action }) => (
-  <div className="rounded-[32px] border border-slate-200 bg-white p-5 shadow-xl shadow-slate-200/55 md:p-6">
+  <div className="vm-analytics-panel rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm md:p-6">
     <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
       <div>
-        <h3 className="flex items-center gap-2 text-sm font-black uppercase tracking-[0.08em] text-slate-950">{icon}{title}</h3>
+        <h3 className="flex items-center gap-2 text-base font-bold text-slate-950">{icon}{title}</h3>
         {subtitle && <p className="mt-1 max-w-2xl text-xs font-semibold leading-relaxed text-slate-500">{subtitle}</p>}
       </div>
       {action}

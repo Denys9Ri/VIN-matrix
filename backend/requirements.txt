@@ -14,4 +14,4 @@ pillow-heif==0.18.0
 google-auth>=2.29,<3
 
 django-jazzmin
-playwright==1.56.1
+playwright==1.65.3

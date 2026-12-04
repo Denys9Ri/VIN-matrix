@@ -14,24 +14,6 @@ function downloadBlob(blob, filename) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
-async function pdfErrorMessage(error) {
-  const response = error?.response;
-  const status = response?.status;
-  let requestId = response?.headers?.['x-request-id'];
-  let detail = '';
-  try {
-    const data = response?.data;
-    const body = data instanceof Blob ? JSON.parse(await data.text()) : data;
-    if (typeof body?.detail === 'string') detail = body.detail.slice(0, 240);
-    if (!requestId && typeof body?.request_id === 'string') requestId = body.request_id;
-  } catch { /* non-JSON server response */ }
-  const info = [status ? `HTTP ${status}` : '', requestId ? `ID: ${requestId}` : ''].filter(Boolean).join(' · ');
-  const message = status === 401 || status === 403
-    ? 'Немає доступу до документа. Увійдіть повторно або перевірте права.'
-    : detail || (error?.code === 'ECONNABORTED' ? 'Сервер не встиг сформувати PDF.' : error?.message === 'Invalid PDF response' ? 'Сервер повернув не PDF. Перевірте оновлення backend.' : 'Не вдалося сформувати PDF.');
-  return `${message}${info ? ' (' + info + ')' : ''} Можна скористатися HTML або «Друк» → «Зберегти як PDF».`;
-}
-
 export default function AcceptanceActDocumentPanel({
   visitId,
   locked = false,
@@ -48,19 +30,13 @@ export default function AcceptanceActDocumentPanel({
   const [saveAsDefault, setSaveAsDefault] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [pdfAction, setPdfAction] = useState('');
-  const [pendingShare, setPendingShare] = useState(null);
+  const [documentAction, setDocumentAction] = useState('');
   const [notice, setNotice] = useState('');
-
-  useEffect(() => { setPendingShare(null); }, [visitId, terms, locked]);
 
   const dirty = terms !== savedTerms;
   const effectiveLocked = Boolean(locked);
   const effectiveHasAct = Boolean(hasAct || serverHasAct);
-  const pdfFilename = `Akt-pryimannia-${visitId || 'auto'}.pdf`;
   const htmlFilename = `Akt-pryimannia-${visitId || 'auto'}.html`;
-  const [preparedHtml, setPreparedHtml] = useState(null);
-  useEffect(() => { setPreparedHtml(null); }, [visitId, terms, locked]);
 
   const changeTerms = (value) => {
     setTerms(value);
@@ -134,23 +110,6 @@ export default function AcceptanceActDocumentPanel({
     }
   };
 
-  const preparePdf = async () => {
-    if (!visitId || !effectiveHasAct) {
-      setNotice('Спочатку збережіть чернетку акта приймання, щоб сформувати документ.');
-      return null;
-    }
-    if (dirty && canEdit && !effectiveLocked) {
-      const ok = await saveTerms({ silent: true });
-      if (!ok) return null;
-    }
-    const response = await api.get(`/api/visit-acceptance-act/document/${visitId}/?download=pdf`, { responseType: 'blob', timeout: 60000 });
-    const blob = response.data;
-    if (!(blob instanceof Blob) || await blob.slice(0, 5).text() !== '%PDF-') {
-      throw new Error('Invalid PDF response');
-    }
-    return blob.type === 'application/pdf' ? blob : new Blob([blob], { type: 'application/pdf' });
-  };
-
   const openDocument = async (autoPrint = false) => {
     if (!visitId || !effectiveHasAct) {
       setNotice('Спочатку збережіть чернетку акта приймання, щоб сформувати документ.');
@@ -185,8 +144,6 @@ export default function AcceptanceActDocumentPanel({
     }
   };
 
-  const createPdfBlob = preparePdf;
-
   const prepareHtml = async () => {
     if (!visitId || !effectiveHasAct) return null;
     if (dirty && canEdit && !effectiveLocked) {
@@ -201,102 +158,39 @@ export default function AcceptanceActDocumentPanel({
   };
 
   const exportHtml = async (share = false) => {
-    if (pdfAction) return;
-    setPdfAction(share ? 'share-html' : 'download-html');
-    setNotice('Готуємо HTML-документ...');
-    let file;
+    if (documentAction || saving || loading) return;
+    setDocumentAction(share ? 'share' : 'download');
+    setNotice('Готуємо документ...');
     try {
-      const blob = share && preparedHtml?.visitId === visitId && preparedHtml?.terms === terms
-        ? preparedHtml.file : await prepareHtml();
+      const blob = await prepareHtml();
       if (!blob) return;
-      if (!share) {
-        downloadBlob(blob, htmlFilename);
-        setNotice('HTML завантажено. Відкрийте файл у браузері для перегляду або друку в PDF.');
-        return;
+      if (share && typeof File !== 'undefined') {
+        const file = new File([blob], htmlFilename, { type: 'text/html' });
+        try {
+          if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+            await navigator.share({ title: `Акт приймання №${visitId}`, files: [file] });
+            setNotice('Документ передано в системне меню «Поділитися».');
+            return;
+          }
+        } catch (error) {
+          if (error?.name === 'AbortError') {
+            setNotice('Відправлення скасовано.');
+            return;
+          }
+          // Browser restrictions must not prevent delivery of the actual file.
+        }
       }
-      if (typeof File !== 'undefined') file = new File([blob], htmlFilename, { type: 'text/html' });
-      let supported = false;
-      try { supported = Boolean(file && navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))); } catch { /* unsupported file type */ }
-      if (!supported) {
-        downloadBlob(blob, htmlFilename);
-        setPreparedHtml(null);
-        setNotice('HTML завантажено. Прикріпіть файл у потрібному месенджері вручну.');
-        return;
-      }
-      await navigator.share({ title: `Акт приймання №${visitId}`, files: [file] });
-      setPreparedHtml(null);
-      setNotice('HTML передано в системне меню «Поділитися».');
+      downloadBlob(blob, htmlFilename);
+      setNotice(share
+        ? 'Документ завантажено. Прикріпіть HTML-файл у потрібному месенджері.'
+        : 'Документ завантажено у форматі HTML.');
     } catch (error) {
-      if (file && error?.name === 'NotAllowedError' && !preparedHtml) {
-        setPreparedHtml({ file, visitId, terms });
-        setNotice('HTML готовий. Натисніть «Поділитися HTML» ще раз.');
-      } else if (file && error?.name !== 'AbortError') {
-        downloadBlob(file, htmlFilename);
-        setPreparedHtml(null);
-        setNotice('HTML завантажено. Прикріпіть його у месенджері вручну.');
-      } else if (error?.name === 'AbortError') {
-        setPreparedHtml(null);
-        setNotice('Відправлення скасовано.');
-      } else {
-        setNotice('Не вдалося отримати HTML акта. Перевірте з’єднання та права доступу.');
-      }
+      const status = error?.response?.status;
+      setNotice(status === 401 || status === 403
+        ? 'Немає доступу до документа. Перевірте права доступу.'
+        : 'Не вдалося отримати документ. Перевірте з’єднання або спробуйте перегляд.');
     } finally {
-      setPdfAction('');
-    }
-  };
-
-  const downloadPdf = async () => {
-    if (pdfAction) return;
-    setPdfAction('download');
-    setNotice('Формуємо PDF...');
-    try {
-      const blob = await createPdfBlob();
-      if (!blob) return;
-      downloadBlob(blob, pdfFilename);
-      setNotice('PDF готовий і завантажений на пристрій.');
-    } catch (error) {
-      setNotice(await pdfErrorMessage(error));
-    } finally {
-      setPdfAction('');
-    }
-  };
-
-  const sharePdf = async () => {
-    if (pdfAction) return;
-    setPdfAction('share');
-    setNotice('Готуємо PDF для відправлення...');
-    let file;
-    try {
-      const blob = pendingShare?.visitId === visitId && pendingShare?.terms === terms ? pendingShare.file : await createPdfBlob();
-      if (!blob) return;
-      file = new File([blob], pdfFilename, { type: 'application/pdf' });
-      const canShareFile = Boolean(navigator.share) && (!navigator.canShare || navigator.canShare({ files: [file] }));
-      if (canShareFile) {
-        await navigator.share({
-          title: `Акт приймання №${visitId}`,
-          text: 'Акт приймання автомобіля',
-          files: [file],
-        });
-        setPendingShare(null);
-        setNotice('PDF передано в меню «Поділитися».');
-      } else {
-        setPendingShare(null);
-        downloadBlob(blob, pdfFilename);
-        setNotice('На цьому пристрої відправлення файлів не підтримується, тому PDF завантажено.');
-      }
-    } catch (error) {
-      if (file && error?.name === 'NotAllowedError') {
-        setPendingShare({ file, visitId, terms });
-        setNotice('PDF готовий. Натисніть «Поділитися PDF» ще раз, щоб відкрити меню телефону.');
-      } else if (file && error?.name !== 'AbortError') {
-        setPendingShare(null);
-        downloadBlob(file, pdfFilename);
-        setNotice('Не вдалося відкрити меню відправлення. PDF завантажено на пристрій.');
-      } else if (error?.name !== 'AbortError') {
-        setNotice(await pdfErrorMessage(error));
-      }
-    } finally {
-      setPdfAction('');
+      setDocumentAction('');
     }
   };
 
@@ -346,17 +240,12 @@ export default function AcceptanceActDocumentPanel({
       {notice && <div className="mt-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600">{notice}</div>}
 
       <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        <button type="button" onClick={() => openDocument(false)} disabled={!effectiveHasAct || Boolean(pdfAction)} className="inline-flex items-center justify-center gap-2 rounded-xl border border-blue-200 bg-white px-4 py-3 text-xs font-black uppercase text-blue-700 shadow-sm hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-40"><Eye size={16}/>Переглянути</button>
-        <button type="button" onClick={() => openDocument(true)} disabled={!effectiveHasAct || Boolean(pdfAction)} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs font-black uppercase text-slate-700 shadow-sm hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"><Printer size={16}/>Друк</button>
-        <button type="button" onClick={downloadPdf} disabled={!effectiveHasAct || Boolean(pdfAction)} className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-xs font-black uppercase text-white shadow-md shadow-blue-100 hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40"><Download size={16}/>{pdfAction === 'download' ? 'Формуємо...' : 'Завантажити PDF'}</button>
-        <button type="button" onClick={sharePdf} disabled={!effectiveHasAct || Boolean(pdfAction)} className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-xs font-black uppercase text-white shadow-md shadow-emerald-100 hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"><Share2 size={16}/>{pdfAction === 'share' ? 'Готуємо...' : 'Поділитися PDF'}</button>
+        <button type="button" onClick={() => openDocument(false)} disabled={!effectiveHasAct || Boolean(documentAction) || saving || loading} className="inline-flex items-center justify-center gap-2 rounded-xl border border-blue-200 bg-white px-4 py-3 text-xs font-black uppercase text-blue-700 shadow-sm hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-40"><Eye size={16}/>Переглянути</button>
+        <button type="button" onClick={() => openDocument(true)} disabled={!effectiveHasAct || Boolean(documentAction) || saving || loading} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs font-black uppercase text-slate-700 shadow-sm hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"><Printer size={16}/>Друк</button>
+        <button type="button" onClick={() => exportHtml(false)} disabled={!effectiveHasAct || Boolean(documentAction) || saving || loading} className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-xs font-black uppercase text-white shadow-md shadow-blue-100 hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40"><Download size={16}/>{documentAction === 'download' ? 'Формуємо...' : 'Завантажити акт'}</button>
+        <button type="button" onClick={() => exportHtml(true)} disabled={!effectiveHasAct || Boolean(documentAction) || saving || loading} className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-xs font-black uppercase text-white shadow-md shadow-emerald-100 hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"><Share2 size={16}/>{documentAction === 'share' ? 'Готуємо...' : 'Поділитися актом'}</button>
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white/70 p-3">
-        <span className="mr-auto text-xs font-semibold text-slate-600">Резервний формат · HTML</span>
-        <button type="button" onClick={() => exportHtml(false)} disabled={!effectiveHasAct || Boolean(pdfAction)} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-blue-700 disabled:opacity-40"><Download size={15}/>{pdfAction === 'download-html' ? 'Готуємо...' : 'Завантажити HTML'}</button>
-        <button type="button" onClick={() => exportHtml(true)} disabled={!effectiveHasAct || Boolean(pdfAction)} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-700 disabled:opacity-40"><Share2 size={15}/>{pdfAction === 'share-html' ? 'Готуємо...' : 'Поділитися HTML'}</button>
-      </div>
-      <p className="mt-3 text-[11px] font-semibold leading-relaxed text-slate-500">PDF формується на сервері. HTML — самостійний документ з фотографіями, який відкривається у браузері та не потребує генератора PDF. У ньому можна обрати «Друк / зберегти PDF». Якщо пристрій не підтримує надсилання файлів, завантажте документ і прикріпіть його вручну.</p>
+      <p className="mt-3 text-[11px] font-semibold leading-relaxed text-slate-500">Акт завантажується у форматі HTML з фотографіями. Для PDF оберіть «Друк» → «Зберегти як PDF».</p>
     </section>
   );
 }

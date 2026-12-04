@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Calculator,
   Camera,
+  CalendarDays,
   CarFront,
   CheckCircle2,
   ChevronDown,
@@ -39,6 +40,7 @@ import { buildRecommendationVisitPayload } from '../utils/recommendationVisit';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AppPage, PageHeader, Tabs, useToast } from '../components/ui';
 import { searchServiceCatalog } from '../utils/serviceCatalogSearch';
+import { visitDateTimeDisplay } from '../utils/visitDateTimeDisplay.js';
 
 const API_BASE = 'http://c7flj95csavoasntnnxolemw.95.217.211.207.sslip.io';
 const emptyCarData = { brand: '', model: '', year: '', engine: '', fuel: '', mileage: '', engine_volume: '', engine_power: '', engine_code: '', engine_review_status: 'manual' };
@@ -1785,6 +1787,7 @@ function LabeledInput({label,value,onChange,type='text',required,hint,onBlur}){
   const field = (
     <input
       required={required}
+      lang={isDateTime ? "uk-UA" : undefined}
       type={type}
       value={value||''}
       onBlur={onBlur}
@@ -1799,6 +1802,10 @@ function LabeledInput({label,value,onChange,type='text',required,hint,onBlur}){
       <span className="text-[11px] font-black uppercase text-slate-500 ml-1 block mb-1.5">{label}</span>
       {isDateTime ? (
         <span className="vm-visit-date-time-field bg-white border-2 border-slate-200 rounded-xl text-sm font-extrabold text-slate-800 transition">
+          <span className="vm-visit-date-time-display" aria-hidden="true">
+            <span>{visitDateTimeDisplay(type, value)}</span>
+            {type === 'date' ? <CalendarDays size={18} /> : <Clock size={18} />}
+          </span>
           {field}
         </span>
       ) : field}

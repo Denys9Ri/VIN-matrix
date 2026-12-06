@@ -59,7 +59,7 @@ export default function InventoryControlPanel({ insights, loading, onReceipt }) 
 
   return (
     <div className="space-y-5">
-      <section className="relative overflow-hidden rounded-[34px] border border-slate-900 bg-slate-950 text-white shadow-2xl shadow-slate-200">
+      <section data-vm-motion-panel="lift" className="relative overflow-hidden rounded-[34px] border border-slate-900 bg-slate-950 text-white shadow-2xl shadow-slate-200">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(59,130,246,0.35),transparent_36%),radial-gradient(circle_at_bottom_left,rgba(16,185,129,0.25),transparent_35%)]" />
         <div className="relative p-5 md:p-7">
           <div className="flex flex-col gap-4 2xl:flex-row 2xl:items-end 2xl:justify-between">
@@ -224,7 +224,7 @@ function HeroMetric({ label, value, danger, good }) {
 }
 
 function Stat({ icon, label, value, danger, good }) {
-  return <div className={`rounded-3xl border bg-white p-4 shadow-sm ${danger ? 'border-rose-100' : good ? 'border-emerald-100' : 'border-slate-100'}`}><div className={`mb-3 inline-flex h-10 w-10 items-center justify-center rounded-2xl ${danger ? 'bg-rose-50 text-rose-600' : good ? 'bg-emerald-50 text-emerald-600' : 'bg-blue-50 text-blue-600'}`}>{icon}</div><p className="text-[10px] font-black uppercase tracking-widest text-slate-400">{label}</p><p className={`mt-1 text-xl font-black ${danger ? 'text-rose-600' : good ? 'text-emerald-600' : 'text-slate-900'}`}>{value}</p></div>;
+  return <div data-vm-motion-panel="lift" className={`rounded-3xl border bg-white p-4 shadow-sm ${danger ? 'border-rose-100' : good ? 'border-emerald-100' : 'border-slate-100'}`}><div className={`mb-3 inline-flex h-10 w-10 items-center justify-center rounded-2xl ${danger ? 'bg-rose-50 text-rose-600' : good ? 'bg-emerald-50 text-emerald-600' : 'bg-blue-50 text-blue-600'}`}>{icon}</div><p className="text-[10px] font-black uppercase tracking-widest text-slate-400">{label}</p><p className={`mt-1 text-xl font-black ${danger ? 'text-rose-600' : good ? 'text-emerald-600' : 'text-slate-900'}`}>{value}</p></div>;
 }
 
 function Mini({ label, value, good, bad }) {

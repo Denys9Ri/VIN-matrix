@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useState } from 'react';
+import React, { createContext, lazy, Suspense, useContext, useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import LandingRoute, { DemoTour } from './pages/LandingFinalStyled';
 import api from './api/axios';
@@ -6,6 +6,7 @@ import GoogleAnalytics from './components/analytics/GoogleAnalytics';
 import SupportModeBanner from './components/support/SupportModeBanner';
 import { WorkspacePending } from './components/layout/WorkspaceMotion';
 import { getOnboardingRouteAction } from './components/onboarding/onboardingFlow';
+import { sharePendingRead } from './utils/sharePendingRead';
 
 const MainLayout = lazy(() => import('./components/layout/MainLayout'));
 const DashboardOnboarding = lazy(() => import('./pages/DashboardOnboarding'));
@@ -45,6 +46,8 @@ const allowedWhenBlocked = ['/settings', '/billing', '/onboarding'];
 const allowedDuringOnboarding = ['/onboarding', '/settings/delivery'];
 
 const PageLoader = () => <WorkspacePending standalone />;
+const readWorkspaceSettings = sharePendingRead(() => api.get('/api/settings/'));
+const RouteSettings = createContext(null);
 
 const ProtectedRoute = ({ children }) => {
   const token = localStorage.getItem('access_token');
@@ -55,6 +58,7 @@ const ProtectedRoute = ({ children }) => {
   const [role, setRole] = useState(null);
   const [billingStatus, setBillingStatus] = useState(null);
   const [onboardingCheck, setOnboardingCheck] = useState(null);
+  const [routeSettings, setRouteSettings] = useState(null);
   const navigationKey = location.key;
 
   useEffect(() => {
@@ -63,12 +67,13 @@ const ProtectedRoute = ({ children }) => {
       if (!token) { setChecking(false); return; }
       try {
         const [settingsRes, onboardingRes] = await Promise.allSettled([
-          api.get('/api/settings/'),
+          readWorkspaceSettings(token),
           api.get('/api/onboarding/'),
         ]);
         if (!active) return;
         if (settingsRes.status === 'fulfilled') {
           const data = settingsRes.value.data || {};
+          setRouteSettings({ token, navigationKey, data });
           const billing = data.billing || {};
           setRole(data.actual_role || data.account_role || data.role || null);
           setBillingStatus(billing.billing_status || billing.status || data.billing_status || null);
@@ -103,7 +108,7 @@ const ProtectedRoute = ({ children }) => {
   });
   if (onboardingAction === 'wait') return <PageLoader />;
   if (onboardingAction === 'redirect') return <Navigate to="/onboarding" replace />;
-  return <><SupportModeBanner />{children}</>;
+  return <RouteSettings.Provider value={routeSettings}><SupportModeBanner />{children}</RouteSettings.Provider>;
 };
 
 function LegacyLandingRedirect() {
@@ -111,42 +116,46 @@ function LegacyLandingRedirect() {
   return <Navigate to={{ pathname: '/', search: location.search, hash: location.hash }} replace />;
 }
 
+function useWorkspaceSettingsForRoute() {
+  const token = localStorage.getItem('access_token');
+  const navigationKey = useLocation().key;
+  const gate = useContext(RouteSettings);
+  const gateData = gate?.token === token && gate.navigationKey === navigationKey ? gate.data : null;
+  const [snapshot, setSnapshot] = useState(null);
+  useEffect(() => {
+    if (gateData) {
+      setSnapshot((current) => current?.token === token && current.settings === gateData ? current : { token, settings: gateData });
+      return;
+    }
+    if (snapshot?.token === token) return;
+    let cancelled = false;
+    const settle = (settings) => { if (!cancelled) setSnapshot({ token, settings }); };
+    readWorkspaceSettings(token)
+      .then((res) => settle(res.data || {}))
+      .catch(() => settle({}));
+    return () => { cancelled = true; };
+  }, [token, gateData, snapshot?.token]);
+  return gateData || (snapshot?.token === token ? snapshot.settings : null);
+}
+
 function VisitsWithCrm() {
   const location = useLocation();
-  const [businessType, setBusinessType] = useState(null);
+  const settings = useWorkspaceSettingsForRoute();
+  if (!settings) return <WorkspacePending />;
 
-  useEffect(() => {
-    let cancelled = false;
-    api.get('/api/settings/')
-      .then((res) => { if (!cancelled) setBusinessType(res.data?.company?.business_type || 'sto'); })
-      .catch(() => { if (!cancelled) setBusinessType('sto'); });
-    return () => { cancelled = true; };
-  }, []);
-
-  if (!businessType) return <WorkspacePending />;
-
-  if (businessType === 'store') {
+  if (settings.company?.business_type === 'store') {
     const params = new URLSearchParams(location.search);
     if (params.get('visit_id') && params.get('open') !== 'board') return <AttentionAction />;
     return <><StoreOrders /><ActivityDock /><DocumentDock /></>;
   }
 
-  return <><Visits /><VisitDeepLinkBridge /><VisitCrmBridge /><ActivityDock /><DocumentDock /></>;
+  return <><Visits settings={settings} /><VisitDeepLinkBridge /><VisitCrmBridge /><ActivityDock /><DocumentDock /></>;
 }
 
 function CRMByBusinessType() {
-  const [businessType, setBusinessType] = useState(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    api.get('/api/settings/')
-      .then((res) => { if (!cancelled) setBusinessType(res.data?.company?.business_type || 'sto'); })
-      .catch(() => { if (!cancelled) setBusinessType('sto'); });
-    return () => { cancelled = true; };
-  }, []);
-
-  if (!businessType) return <WorkspacePending />;
-  return <><ClientsCRM mode={businessType} /><ActivityDock /></>;
+  const settings = useWorkspaceSettingsForRoute();
+  if (!settings) return <WorkspacePending />;
+  return <><ClientsCRM mode={settings.company?.business_type || 'sto'} /><ActivityDock /></>;
 }
 
 function App() {
@@ -183,7 +192,7 @@ function App() {
             <Route path="settings/delivery" element={<DeliverySettings />} />
             <Route path="visits" element={<VisitsWithCrm />} />
             <Route path="attention" element={<AttentionAction />} />
-            <Route path="clients" element={<><ClientsCRM /><ActivityDock /></>} />
+            <Route path="clients" element={<CRMByBusinessType />} />
             <Route path="analytics" element={<AnalyticsWorkspace />} />
             <Route path="finance" element={<Finance />} />
             <Route path="activity" element={<ActivityJournal />} />

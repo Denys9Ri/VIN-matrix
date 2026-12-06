@@ -63,6 +63,7 @@ html[data-vm-theme="dark"] .vm-visit-glass[data-tone="done"] { --vm-column-tint:
   --vm-board-frost: #dcebf680;
   --vm-board-edge: #add0e450;
 }
+.vm-workspace-pending-board--compact { max-width: none; padding: 0; }
 html[data-vm-theme="dark"] .vm-workspace-pending-board {
   --vm-board-frost: #2539519c;
   --vm-board-edge: #8eb8d636;

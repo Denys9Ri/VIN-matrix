@@ -4,6 +4,7 @@ import LandingRoute, { DemoTour } from './pages/LandingFinalStyled';
 import api from './api/axios';
 import GoogleAnalytics from './components/analytics/GoogleAnalytics';
 import SupportModeBanner from './components/support/SupportModeBanner';
+import { WorkspacePending } from './components/layout/WorkspaceMotion';
 import { getOnboardingRouteAction } from './components/onboarding/onboardingFlow';
 
 const MainLayout = lazy(() => import('./components/layout/MainLayout'));
@@ -43,7 +44,7 @@ const DocumentDock = lazy(() => import('./components/documents/DocumentDock'));
 const allowedWhenBlocked = ['/settings', '/billing', '/onboarding'];
 const allowedDuringOnboarding = ['/onboarding', '/settings/delivery'];
 
-const PageLoader = () => <div className="min-h-screen flex items-center justify-center text-slate-500 font-bold">Завантаження…</div>;
+const PageLoader = () => <WorkspacePending standalone />;
 
 const ProtectedRoute = ({ children }) => {
   const token = localStorage.getItem('access_token');
@@ -122,7 +123,7 @@ function VisitsWithCrm() {
     return () => { cancelled = true; };
   }, []);
 
-  if (!businessType) return <PageLoader />;
+  if (!businessType) return <WorkspacePending />;
 
   if (businessType === 'store') {
     const params = new URLSearchParams(location.search);
@@ -144,7 +145,7 @@ function CRMByBusinessType() {
     return () => { cancelled = true; };
   }, []);
 
-  if (!businessType) return <PageLoader />;
+  if (!businessType) return <WorkspacePending />;
   return <><ClientsCRM mode={businessType} /><ActivityDock /></>;
 }
 

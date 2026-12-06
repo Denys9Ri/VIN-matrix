@@ -46,3 +46,16 @@ test('global theme covers routes outside the workspace and keeps analytics gradi
   assert.ok(css.includes('.vf-page'));
   assert.ok(css.includes('.vm-analytics-bar-revenue { background:linear-gradient'));
 });
+
+test('CRM and both warehouse modes share the workspace night canvas without changing their light tint', () => {
+  const read = (file) => fs.readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8');
+  const css = read('styles/sky-glass-dark.css');
+  const clients = read('pages/ClientsCRMStage5.jsx');
+  const warehouse = read('pages/InventoryStage6.jsx');
+  for (const page of [clients, warehouse]) {
+    assert.match(page, /className="[^"]*vm-workspace-canvas[^"]*bg-slate-50\/40/);
+  }
+  assert.match(warehouse, /vm-workspace-canvas[\s\S]*mode === 'control' \? \([\s\S]*<InventoryControlPanel[\s\S]*<Inventory initialTab/);
+  assert.match(css, /html\[data-vm-theme="dark"\] body \.vm-main-layout \.vm-workspace-canvas\s*\{\s*background-color: transparent;/);
+  assert.match(css, /html\[data-vm-theme="dark"\] body \.vm-crm-tabpanel\s*\{\s*background-color: var\(--vm-surface-soft, #192b42\);/);
+});

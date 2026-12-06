@@ -417,7 +417,7 @@ export default function ClientsCRMStage5({ mode }) {
   };
 
   return (
-    <div className="vm-crm w-full min-h-screen bg-slate-50/40 px-3 md:px-6 2xl:px-8 py-4 md:py-6 overflow-x-hidden">
+    <div className="vm-crm vm-workspace-canvas w-full min-h-screen bg-slate-50/40 px-3 md:px-6 2xl:px-8 py-4 md:py-6 overflow-x-hidden">
       <div className="max-w-[1780px] mx-auto space-y-5">
         <Hero totals={totals} cfg={cfg} onRefresh={() => load(search)} />
         {notice && <MessageBox message={notice} onClose={() => setNotice('')} />}

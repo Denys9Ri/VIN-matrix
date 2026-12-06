@@ -40,6 +40,7 @@ class ServiceCatalogSerializer(serializers.ModelSerializer):
 
 class OrderPartSerializer(serializers.ModelSerializer):
     stock_status = serializers.SerializerMethodField()
+    reserved_quantity = serializers.SerializerMethodField()
     inventory_item = serializers.SerializerMethodField()
     inventory_item_label = serializers.SerializerMethodField()
     source_label = serializers.SerializerMethodField()
@@ -47,16 +48,24 @@ class OrderPartSerializer(serializers.ModelSerializer):
     class Meta:
         model = OrderPart
         fields = '__all__'
-        read_only_fields = ['visit', 'stock_status', 'inventory_item', 'inventory_item_label', 'source_label', 'supplier_account_name', 'supplier_account_options']
+        read_only_fields = ['visit', 'stock_status', 'reserved_quantity', 'inventory_item', 'inventory_item_label', 'source_label', 'supplier_account_name', 'supplier_account_options']
     def _extra(self, obj):
+        if hasattr(obj, '_serialized_stock_extra'):
+            return obj._serialized_stock_extra
         try:
             with connection.cursor() as cursor:
-                cursor.execute('SELECT stock_status, inventory_item_id FROM core_orderpart WHERE id=%s', [obj.id])
+                cursor.execute('SELECT stock_status, inventory_item_id, reserved_quantity FROM core_orderpart WHERE id=%s', [obj.id])
                 row = cursor.fetchone()
-            return row or ('none', None)
         except Exception:
-            return ('none', None)
+            row = None
+        obj._serialized_stock_extra = row or ('none', None, 0)
+        return obj._serialized_stock_extra
     def get_stock_status(self, obj): return self._extra(obj)[0] or 'none'
+    def get_reserved_quantity(self, obj):
+        status, inventory_id, quantity = self._extra(obj)
+        if status != 'reserved' or not inventory_id:
+            return 0
+        return max(int(quantity or 0), 0)
     def get_inventory_item(self, obj): return self._extra(obj)[1]
     def get_inventory_item_label(self, obj):
         inventory_id = self._extra(obj)[1]
@@ -67,9 +76,9 @@ class OrderPartSerializer(serializers.ModelSerializer):
         except Exception:
             return None
     def get_source_label(self, obj):
-        status, inventory_id = self._extra(obj)
+        status, inventory_id, _ = self._extra(obj)
         if inventory_id:
-            if status == 'sold': return 'Мій склад — списано'
+            if status in ('sold', 'written_off'): return 'Мій склад — списано'
             if status == 'reserved': return 'Мій склад — резерв'
             if status == 'released': return 'Мій склад — резерв знято'
             return 'Мій склад'

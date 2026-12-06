@@ -41,6 +41,8 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AppPage, PageHeader, Tabs, useToast } from '../components/ui';
 import { searchServiceCatalog } from '../utils/serviceCatalogSearch';
 import { visitDateTimeDisplay } from '../utils/visitDateTimeDisplay.js';
+import api from '../api/axios';
+import { visitStockLine, visitStockWriteOffReady } from '../utils/visitStockWriteOff.js';
 
 const API_BASE = 'http://c7flj95csavoasntnnxolemw.95.217.211.207.sslip.io';
 const emptyCarData = { brand: '', model: '', year: '', engine: '', fuel: '', mileage: '', engine_volume: '', engine_power: '', engine_code: '', engine_review_status: 'manual' };
@@ -658,6 +660,36 @@ export default function Visits() {
     setConfirmDialog({ title, message, confirmLabel, tone, onConfirm });
   };
 
+  const writeOffVisitPart = (part) => {
+    const currentVisitId = visitId(selectedVisit);
+    const stock = visitStockLine(part);
+    if (!currentVisitId || !stock.canWriteOff || !settings.permissions?.can_manage_inventory) return;
+    askConfirm({
+      title: 'Списати використану запчастину?',
+      message: `${part.name || part.article} · ${stock.quantity} шт. буде знято з фізичного залишку та резерву. Інші запчастини, статус візиту й оплата не зміняться.`,
+      confirmLabel: 'Списати зі складу',
+      onConfirm: async () => {
+        let result;
+        try {
+          const response = await api.post('/api/stock/write-off-visit/', {
+            visit_id: currentVisitId,
+            order_part_id: part.id,
+            reserved_quantity: stock.quantity,
+          });
+          result = response.data;
+        } catch (error) {
+          uiToast.error(error.response?.data?.error || error.response?.data?.detail || 'Не вдалося списати запчастину.');
+          if (error.response?.status === 409) await refreshSelected().catch(() => {});
+          return;
+        }
+        uiToast.success(result?.already_written ? 'Цю запчастину вже списано.' : `Списано зі складу: ${result.quantity} шт.`);
+        await refreshSelected().catch(() => {
+          uiToast.warning('Склад оновлено, але не вдалося перечитати візит. Відкрийте його повторно.');
+        });
+      },
+    });
+  };
+
   const deleteService = (id) => {
     askConfirm({
       title: 'Видалити роботу?',
@@ -783,7 +815,7 @@ export default function Visits() {
 
       {toast && <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] bg-slate-900 text-white px-5 py-3 rounded-2xl text-sm font-black shadow-xl">{toast}</div>}
       {isCreatingVisit && <CreateVisitModal data={newVisitData} setData={setNewVisitData} onClose={() => { setIsCreatingVisit(false); setScanDraft(null); }} onSubmit={createVisit} onPlateBlur={handlePlateBlur} foundExisting={foundExisting} isScanning={isScanning} cameraRef={cameraInputRef} galleryRef={galleryInputRef} onScan={scanNewVisit} scanDraft={scanDraft} setScanDraft={setScanDraft} onAcceptScan={acceptNewScan} isStore={isStore} workPosts={workPosts} mechanics={mechanics} />}
-      {selectedVisit && <VisitModal visit={selectedVisit} setVisit={setSelectedVisit} tab={visitTab} setTab={setVisitTab} carData={editCarData} setCarData={setEditCarData} onSaveCar={saveCarData} scanRef={passportScanInputRef} onScan={scanExistingVisit} scanDraft={passportScanDraft} setScanDraft={setPassportScanDraft} onAcceptScan={acceptPassportScan} isScanning={isScanning} onPatch={patchVisit} onPrint={printPdf} onCancel={cancelVisit} catalogServices={catalogServices} selectedCatalogId={selectedCatalogId} setSelectedCatalogId={setSelectedCatalogId} showServiceForm={showServiceForm} setShowServiceForm={setShowServiceForm} newService={newService} setNewService={setNewService} onAddService={addService} onDeleteService={deleteService} onDeletePart={deletePart} onUpdatePartStatus={updatePartStatus} onUpdatePartAccount={updatePartAccount} editComment={editComment} setEditComment={setEditComment} showManualPartForm={showManualPartForm} setShowManualPartForm={setShowManualPartForm} manualPart={manualPart} setManualPart={setManualPart} onAddManualPart={addManualPart} recommendations={recommendations} showRecommendationForm={showRecommendationForm} setShowRecommendationForm={setShowRecommendationForm} newRecommendation={newRecommendation} setNewRecommendation={setNewRecommendation} onAddRecommendation={addRecommendation} onRecommendationDone={markRecommendationDone} onRecommendationPostpone={postponeRecommendation} onRecommendationUpdate={updateRecommendation} onRecommendationSchedule={scheduleRecommendationVisit} onRefreshRecommendations={fetchRecommendations} workflowInfo={workflowInfo} stoVisitStatuses={boardStatuses} stoStatusLabel={(key) => stoStatusLabel(boardStatuses, key)} onCopy={copyText} isStore={isStore} workPosts={workPosts} mechanics={mechanics} />}
+      {selectedVisit && <VisitModal visit={selectedVisit} setVisit={setSelectedVisit} tab={visitTab} setTab={setVisitTab} carData={editCarData} setCarData={setEditCarData} onSaveCar={saveCarData} scanRef={passportScanInputRef} onScan={scanExistingVisit} scanDraft={passportScanDraft} setScanDraft={setPassportScanDraft} onAcceptScan={acceptPassportScan} isScanning={isScanning} onPatch={patchVisit} onPrint={printPdf} onCancel={cancelVisit} catalogServices={catalogServices} selectedCatalogId={selectedCatalogId} setSelectedCatalogId={setSelectedCatalogId} showServiceForm={showServiceForm} setShowServiceForm={setShowServiceForm} newService={newService} setNewService={setNewService} onAddService={addService} onDeleteService={deleteService} onDeletePart={deletePart} onUpdatePartStatus={updatePartStatus} onUpdatePartAccount={updatePartAccount} onWriteOffPart={writeOffVisitPart} canManageStock={settings.permissions?.can_manage_inventory === true} editComment={editComment} setEditComment={setEditComment} showManualPartForm={showManualPartForm} setShowManualPartForm={setShowManualPartForm} manualPart={manualPart} setManualPart={setManualPart} onAddManualPart={addManualPart} recommendations={recommendations} showRecommendationForm={showRecommendationForm} setShowRecommendationForm={setShowRecommendationForm} newRecommendation={newRecommendation} setNewRecommendation={setNewRecommendation} onAddRecommendation={addRecommendation} onRecommendationDone={markRecommendationDone} onRecommendationPostpone={postponeRecommendation} onRecommendationUpdate={updateRecommendation} onRecommendationSchedule={scheduleRecommendationVisit} onRefreshRecommendations={fetchRecommendations} workflowInfo={workflowInfo} stoVisitStatuses={boardStatuses} stoStatusLabel={(key) => stoStatusLabel(boardStatuses, key)} onCopy={copyText} isStore={isStore} workPosts={workPosts} mechanics={mechanics} />}
       {confirmDialog && <ConfirmActionModal dialog={confirmDialog} onClose={() => setConfirmDialog(null)} />}
     </AppPage>
   );
@@ -947,7 +979,7 @@ const openDocumentPackage = (visit, isStore) => {
   }));
 };
 
-function VisitModal({ visit, setVisit, tab, setTab, carData, setCarData, onSaveCar, scanRef, onScan, scanDraft, setScanDraft, onAcceptScan, isScanning, onPatch, onPrint, onCancel, catalogServices, selectedCatalogId, setSelectedCatalogId, showServiceForm, setShowServiceForm, newService, setNewService, onAddService, onDeleteService, onDeletePart, onUpdatePartStatus, onUpdatePartAccount, editComment, setEditComment, showManualPartForm, setShowManualPartForm, manualPart, setManualPart, onAddManualPart, recommendations, showRecommendationForm, setShowRecommendationForm, newRecommendation, setNewRecommendation, onAddRecommendation, onRecommendationDone, onRecommendationPostpone, onRecommendationUpdate, onRecommendationSchedule, onRefreshRecommendations, workflowInfo, stoVisitStatuses = fallbackStoVisitStatuses, stoStatusLabel = (key) => key, onCopy, isStore, workPosts, mechanics }) {
+function VisitModal({ visit, setVisit, tab, setTab, carData, setCarData, onSaveCar, scanRef, onScan, scanDraft, setScanDraft, onAcceptScan, isScanning, onPatch, onPrint, onCancel, catalogServices, selectedCatalogId, setSelectedCatalogId, showServiceForm, setShowServiceForm, newService, setNewService, onAddService, onDeleteService, onDeletePart, onUpdatePartStatus, onUpdatePartAccount, onWriteOffPart, canManageStock, editComment, setEditComment, showManualPartForm, setShowManualPartForm, manualPart, setManualPart, onAddManualPart, recommendations, showRecommendationForm, setShowRecommendationForm, newRecommendation, setNewRecommendation, onAddRecommendation, onRecommendationDone, onRecommendationPostpone, onRecommendationUpdate, onRecommendationSchedule, onRefreshRecommendations, workflowInfo, stoVisitStatuses = fallbackStoVisitStatuses, stoStatusLabel = (key) => key, onCopy, isStore, workPosts, mechanics }) {
   const tabs = [
     ['overview','Огляд',Info,'Головна інформація'],
     ['passport','Техпаспорт',CarFront,'Авто, VIN, двигун'],
@@ -979,15 +1011,20 @@ function VisitModal({ visit, setVisit, tab, setTab, carData, setCarData, onSaveC
     if (key === 'recommendations') onRefreshRecommendations?.(visit);
   };
 
+  const stockActions = {
+    canManage: canManageStock,
+    ready: visitStockWriteOffReady(visit.status, stoVisitStatuses, isStore),
+    onWriteOff: onWriteOffPart,
+  };
   const renderContent = () => {
     if (tab === 'overview') return <Overview visit={visit} carData={carData} workPosts={workPosts} mechanics={mechanics} isStore={isStore}/>;
     if (tab === 'passport') return <Passport carData={carData} setCarData={setCarData} onSave={onSaveCar} scanRef={scanRef} onScan={onScan} scanDraft={scanDraft} setScanDraft={setScanDraft} onAcceptScan={onAcceptScan} visit={visit}/>;
     if (tab === 'acceptance') return <VisitWorkflowPanel selectedGroup={group} lastVisit={visit} initialActive="acceptance" standalone/>;
     if (tab === 'diagnostic') return <VisitWorkflowPanel selectedGroup={group} lastVisit={visit} initialActive="diagnostic" standalone onDiagnosticSaved={() => onRefreshRecommendations?.(visit)}/>;
     if (tab === 'works') return <Works visit={visit} catalogServices={catalogServices} selectedCatalogId={selectedCatalogId} setSelectedCatalogId={setSelectedCatalogId} showServiceForm={showServiceForm} setShowServiceForm={setShowServiceForm} newService={newService} setNewService={setNewService} onAddService={onAddService} onDeleteService={onDeleteService} mechanics={mechanics} isStore={isStore}/>;
-    if (tab === 'parts') return <Parts visit={visit} showForm={showManualPartForm} setShowForm={setShowManualPartForm} form={manualPart} setForm={setManualPart} onSubmit={onAddManualPart} onDelete={onDeletePart} onStatus={onUpdatePartStatus} onAccount={onUpdatePartAccount}/>;
+    if (tab === 'parts') return <Parts visit={visit} showForm={showManualPartForm} setShowForm={setShowManualPartForm} form={manualPart} setForm={setManualPart} onSubmit={onAddManualPart} onDelete={onDeletePart} onStatus={onUpdatePartStatus} onAccount={onUpdatePartAccount} stockActions={stockActions}/>;
     if (tab === 'recommendations') return <VisitRecommendationsPanel recommendations={recommendations} showCreateForm={showRecommendationForm} setShowCreateForm={setShowRecommendationForm} createForm={newRecommendation} setCreateForm={setNewRecommendation} onCreate={onAddRecommendation} onDone={onRecommendationDone} onPostpone={onRecommendationPostpone} onUpdate={onRecommendationUpdate} onSchedule={onRecommendationSchedule}/>;
-    return <Summary visit={visit} recommendations={recommendations} workflowInfo={workflowInfo} editComment={editComment} setEditComment={setEditComment} onSave={() => onPatch('comment', editComment)} mechanics={mechanics} isStore={isStore} />;
+    return <Summary visit={visit} recommendations={recommendations} workflowInfo={workflowInfo} editComment={editComment} setEditComment={setEditComment} onSave={() => onPatch('comment', editComment)} mechanics={mechanics} isStore={isStore} stockActions={stockActions} />;
   };
 
   return (
@@ -1544,7 +1581,7 @@ function Works({
     </div>
   );
 }
-function Parts({ visit, showForm, setShowForm, form, setForm, onSubmit, onDelete, onStatus, onAccount }) {
+function Parts({ visit, showForm, setShowForm, form, setForm, onSubmit, onDelete, onStatus, onAccount, stockActions }) {
   const ps = partsOf(visit);
   const c = partCounts(visit);
   return (
@@ -1560,6 +1597,7 @@ function Parts({ visit, showForm, setShowForm, form, setForm, onSubmit, onDelete
         <InfoCard label="Сума" value={money(partsTotal(visit))} />
         <button type="button" onClick={() => setShowForm(!showForm)} className="bg-blue-600 text-white rounded-2xl px-4 py-3 text-xs font-black uppercase flex items-center justify-center gap-2"><Plus size={15} /> Додати вручну</button>
       </div>
+      <VisitStockActions parts={ps} {...stockActions} />
       {showForm && <ManualPartForm form={form} setForm={setForm} onSubmit={onSubmit} onCancel={() => setShowForm(false)} />}
       {ps.map((part) => {
         const accountOptions = Array.isArray(part.supplier_account_options) ? part.supplier_account_options : [];
@@ -1597,6 +1635,51 @@ function Parts({ visit, showForm, setShowForm, form, setForm, onSubmit, onDelete
     </div>
   );
 }
+function VisitStockActions({ parts, canManage, ready, onWriteOff }) {
+  const rows = parts.map((part) => ({ part, ...visitStockLine(part) }));
+  const reserved = rows.filter((row) => row.status === 'reserved');
+  const deducted = rows.filter((row) => row.status === 'deducted');
+  if (!reserved.length && !deducted.length) return null;
+  const quantity = reserved.reduce((sum, row) => sum + row.quantity, 0);
+  return (
+    <section aria-label="Залишки для цього візиту" className="min-w-0 rounded-2xl border border-blue-100 bg-blue-50 p-4 space-y-3">
+      <div>
+        <h4 className="text-sm font-black text-slate-900">Склад · {quantity ? `у резерві ${quantity} шт.` : (reserved.length ? 'перевірте резерв' : 'резервів немає')}</h4>
+        {!!reserved.length && (
+          <p className="mt-1 text-xs font-semibold text-slate-700">
+            {canManage
+              ? (ready ? 'Списуйте лише фактично використані запчастини. Статус і оплата не списують резерв автоматично.' : 'Списання використаних деталей доступне після переведення візиту в готовий або завершений стан.')
+              : 'Списання може підтвердити працівник із правом керування складом.'}
+          </p>
+        )}
+      </div>
+      <ul className="space-y-2">
+        {[...reserved, ...deducted].map(({ part, status, quantity: lineQuantity, canWriteOff }) => (
+          <li key={part.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-100 bg-white px-3 py-2">
+            <div className="min-w-0 break-words">
+              <p className="text-sm font-bold text-slate-900">{part.name || part.article}</p>
+              <p className="text-xs font-semibold text-slate-600">
+                {status === 'deducted' ? 'Списано зі складу' : (lineQuantity ? `У резерві: ${lineQuantity} шт.` : 'У резерві: кількість не підтверджена. Звірте склад.')}
+                {status === 'reserved' && !!lineQuantity && !canWriteOff && ' · не списувати: запчастина відмовлена або повернена'}
+              </p>
+            </div>
+            {canManage && ready && canWriteOff && (
+              <button
+                type="button"
+                onClick={() => onWriteOff(part)}
+                aria-label={`Списати ${part.name || part.article}, ${lineQuantity} шт.`}
+                className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-black text-white hover:bg-blue-700"
+              >
+                Списати {lineQuantity} шт.
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function MiniStatus({label,value,cls}){return <div className={`rounded-2xl border p-3 ${cls}`}><p className="text-[10px] font-black uppercase opacity-80">{label}</p><p className="text-2xl font-black leading-none mt-1">{value}</p></div>}
 function ManualPartForm({ form, setForm, onSubmit, onCancel }) { return <form onSubmit={onSubmit} className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3"><div className="flex items-center justify-between gap-3"><h3 className="font-black text-slate-800 uppercase text-sm">Ручне додавання</h3><button type="button" onClick={onCancel} className="text-slate-400"><X size={18}/></button></div><div className="grid grid-cols-1 md:grid-cols-3 gap-3"><LabeledInput label="Назва" required value={form.name} onChange={(v)=>setForm({...form,name:v})}/><LabeledInput label="Бренд" value={form.brand} onChange={(v)=>setForm({...form,brand:v})}/><LabeledInput label="Артикул" value={form.article} onChange={(v)=>setForm({...form,article:v})}/><LabeledInput label="Постачальник" value={form.supplier} onChange={(v)=>setForm({...form,supplier:v})}/><LabeledInput label="Закупка" type="number" required value={form.buy_price} onChange={(v)=>setForm({...form,buy_price:v})}/><LabeledInput label="Продаж" type="number" required value={form.sell_price} onChange={(v)=>setForm({...form,sell_price:v})}/><LabeledInput label="Кількість" type="number" required value={form.quantity} onChange={(v)=>setForm({...form,quantity:v})}/><label className="block md:col-span-2"><span className="text-[11px] font-black uppercase text-slate-400 ml-1 block mb-1">Статус</span><select value={form.status} onChange={(e)=>setForm({...form,status:e.target.value})} className="w-full bg-white border border-slate-200 rounded-xl py-3 px-3 text-sm font-black text-slate-700 outline-none"><option value="WAITING">Очікується</option><option value="IN_TRANSIT">В дорозі</option><option value="ARRIVED">Доставлено</option><option value="UNAVAILABLE">Відмова</option></select></label></div><button className="w-full bg-blue-600 text-white rounded-xl py-3 text-xs font-black uppercase">Зберегти запчастину</button></form>}
 function Recommendations({ recommendations = [], showForm, setShowForm, form, setForm, onSubmit, onDone, onPostpone }) {
@@ -1634,7 +1717,7 @@ function Recommendations({ recommendations = [], showForm, setShowForm, form, se
   );
 }
 function RecommendationForm({ form, setForm, onSubmit, onCancel }) { return <form onSubmit={onSubmit} className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3"><div className="flex items-center justify-between"><h3 className="font-black text-slate-800 uppercase text-sm">Нова рекомендація</h3><button type="button" onClick={onCancel} className="text-slate-400"><X size={18}/></button></div><div className="grid grid-cols-1 md:grid-cols-2 gap-3"><LabeledInput label="Що рекомендуємо" required value={form.title} onChange={(v)=>setForm({...form,title:v})}/><LabeledInput label="Дата" type="date" value={form.due_date} onChange={(v)=>setForm({...form,due_date:v})}/><LabeledInput label="Пробіг" type="number" value={form.due_mileage} onChange={(v)=>setForm({...form,due_mileage:v})}/><label className="block md:col-span-2"><span className="text-[11px] font-black uppercase text-slate-400 ml-1 block mb-1">Опис</span><textarea value={form.description || ''} onChange={(e)=>setForm({...form,description:e.target.value})} className="w-full bg-white border border-slate-200 rounded-xl py-3 px-3 text-sm font-black text-slate-700 outline-none min-h-[90px]"/></label></div><button className="w-full bg-blue-600 text-white rounded-xl py-3 text-xs font-black uppercase">Зберегти рекомендацію</button></form>}
-function Summary({ visit, recommendations, workflowInfo, editComment, setEditComment, onSave, mechanics = [], isStore }) {
+function Summary({ visit, recommendations, workflowInfo, editComment, setEditComment, onSave, mechanics = [], isStore, stockActions }) {
   const c = partCounts(visit);
   const safeRecommendations = listOf(recommendations);
   const activeRecs = safeRecommendations.filter((r) => r.status !== 'done' && r.status !== 'cancelled');
@@ -1648,8 +1731,10 @@ function Summary({ visit, recommendations, workflowInfo, editComment, setEditCom
   if (activeRecs.length) notReady.push(`${activeRecs.length} активних рекомендацій`);
   if (!acceptanceDone) notReady.push('акт приймання не заповнений');
   if (!diagnosticDone) notReady.push('діагностика не заповнена');
+  const reservedLines = partsOf(visit).filter((part) => visitStockLine(part).status === 'reserved');
+  if (reservedLines.length) notReady.push('є складські резерви: звірте використані запчастини');
 
-  const canClose = c.WAITING === 0 && c.IN_TRANSIT === 0;
+  const canClose = c.WAITING === 0 && c.IN_TRANSIT === 0 && !reservedLines.length;
 
   return (
     <div className="space-y-4">
@@ -1677,6 +1762,8 @@ function Summary({ visit, recommendations, workflowInfo, editComment, setEditCom
           </div>
         </div>
       )}
+
+      <VisitStockActions parts={partsOf(visit)} {...stockActions} />
 
       <div className={`rounded-2xl border p-4 ${canClose ? 'bg-emerald-50 border-emerald-100' : 'bg-amber-50 border-amber-100'}`}>
         <p className={`text-sm font-black uppercase ${canClose ? 'text-emerald-700' : 'text-amber-700'}`}>

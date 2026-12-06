@@ -23,12 +23,17 @@ const kindLabel = {
   external_parts: 'Пошук запчастин',
 };
 
+function canSearch(query) {
+  return query.length >= 2 || /^[0-9]$/.test(query);
+}
+
+const emptyResults = [];
+const emptyGroups = {};
+
 export default function GlobalSearchBox({ compact = false }) {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState([]);
-  const [groups, setGroups] = useState({});
-  const [loading, setLoading] = useState(false);
+  const [searchResponse, setSearchResponse] = useState(null);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const wrapRef = useRef(null);
@@ -41,32 +46,39 @@ export default function GlobalSearchBox({ compact = false }) {
     return () => document.removeEventListener('mousedown', onClick);
   }, []);
 
+  const trimmedQuery = query.trim();
+  const queryReady = canSearch(trimmedQuery);
+  const responseForQuery = searchResponse?.query === trimmedQuery ? searchResponse : null;
+  const loading = queryReady && !responseForQuery;
+  const results = responseForQuery?.results || emptyResults;
+  const groups = responseForQuery?.groups || emptyGroups;
+  const error = responseForQuery?.error;
+
   useEffect(() => {
-    const q = query.trim();
-    if (q.length < 2) {
-      setResults([]);
-      setGroups({});
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
+    if (!queryReady) return undefined;
+
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const res = await api.get(`/api/global-search/?q=${encodeURIComponent(q)}&limit=28`);
-        setResults(res.data?.results || []);
-        setGroups(res.data?.groups || {});
-        setActiveIndex(0);
-        setOpen(true);
-      } catch (error) {
-        console.error('Global search error', error);
-        setResults([]);
-        setGroups({});
-      } finally {
-        setLoading(false);
+        const res = await api.get('/api/global-search/', {
+          params: { q: trimmedQuery, limit: 28 },
+          signal: controller.signal,
+        });
+        if (!Array.isArray(res.data?.results)) throw new Error('Invalid global search response');
+        if (!controller.signal.aborted) {
+          setSearchResponse({ query: trimmedQuery, results: res.data.results, groups: res.data.groups || {} });
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setSearchResponse({ query: trimmedQuery, error: true });
+        }
       }
     }, 260);
-    return () => clearTimeout(timer);
-  }, [query]);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [trimmedQuery, queryReady]);
 
   const groupedResults = useMemo(() => {
     const map = {};
@@ -77,7 +89,7 @@ export default function GlobalSearchBox({ compact = false }) {
     return map;
   }, [results]);
 
-  const flatResults = results;
+  const flatResults = Object.values(groupedResults).flat();
 
   const openResult = (item) => {
     if (!item?.url) return;
@@ -89,6 +101,7 @@ export default function GlobalSearchBox({ compact = false }) {
   const handleKeyDown = (event) => {
     if (event.key === 'Enter') {
       event.preventDefault();
+      if (loading) return;
       if (open && flatResults[activeIndex]) {
         openResult(flatResults[activeIndex]);
       } else if (query.trim()) {
@@ -117,15 +130,15 @@ export default function GlobalSearchBox({ compact = false }) {
         placeholder="Пошук: №, телефон, клієнт, VIN, авто, артикул, ТТН..."
         className="w-full pl-10 pr-10 py-2.5 bg-slate-100 border border-slate-200 rounded-full text-xs md:text-sm focus:ring-2 focus:ring-blue-500 focus:bg-white outline-none transition-all font-bold text-slate-800 placeholder:normal-case placeholder:font-semibold"
         value={query}
-        onFocus={() => query.trim().length >= 2 && setOpen(true)}
-        onChange={(event) => { setQuery(event.target.value); setOpen(true); }}
+        onFocus={() => queryReady && setOpen(true)}
+        onChange={(event) => { setQuery(event.target.value); setActiveIndex(0); setOpen(true); }}
         onKeyDown={handleKeyDown}
         aria-label="Глобальний пошук"
       />
       {loading && <Loader2 className="absolute right-3.5 top-1/2 -translate-y-1/2 text-blue-600 animate-spin" size={16} />}
-      {!loading && query && <button onClick={() => { setQuery(''); setResults([]); setOpen(false); }} className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full hover:bg-slate-200 text-slate-400 flex items-center justify-center" aria-label="Очистити пошук"><X size={14}/></button>}
+      {!loading && query && <button onClick={() => { setQuery(''); setSearchResponse(null); setOpen(false); }} className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full hover:bg-slate-200 text-slate-400 flex items-center justify-center" aria-label="Очистити пошук"><X size={14}/></button>}
 
-      {open && query.trim().length >= 2 && (
+      {open && queryReady && (
         <div className="fixed inset-x-3 top-[72px] z-[80] max-h-[calc(100dvh-88px)] overflow-hidden rounded-[26px] border border-slate-200 bg-white shadow-2xl md:absolute md:left-0 md:right-auto md:top-[calc(100%+10px)] md:max-h-none md:w-[min(92vw,760px)]">
           <div className="p-4 border-b border-slate-100 bg-slate-50/70">
             <div className="flex items-center justify-between gap-3">
@@ -144,7 +157,10 @@ export default function GlobalSearchBox({ compact = false }) {
 
           <div className="max-h-[calc(100dvh-190px)] overflow-y-auto p-2 md:max-h-[60vh]">
             {loading && <div className="p-8 text-center text-slate-400 font-black uppercase text-xs">Шукаємо...</div>}
-            {!loading && results.length === 0 && (
+            {!loading && error && (
+              <p className="p-8 text-center font-semibold text-slate-600" role="status">Не вдалося виконати пошук. Спробуйте ще раз.</p>
+            )}
+            {!loading && !error && results.length === 0 && (
               <div className="p-8 text-center">
                 <div className="w-14 h-14 rounded-3xl bg-slate-50 text-slate-300 flex items-center justify-center mx-auto mb-3"><Search size={24}/></div>
                 <p className="font-black text-slate-800">Нічого не знайдено</p>

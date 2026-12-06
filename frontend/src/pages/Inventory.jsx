@@ -134,12 +134,13 @@ const priceListPrice = (basePrice, markupPercent) => {
   return Math.round((base + (base * markup / 100)) * 100) / 100;
 };
 
-export default function Inventory() {
+export default function Inventory({ initialTab = 'stock' } = {}) {
   const navigate = useNavigate();
   const location = useLocation();
   const toast = useToast();
 
-  const [tab, setTab] = useState('stock');
+  const [tab, setTab] = useState(initialTab);
+  useEffect(() => { setTab(initialTab); }, [initialTab]);
   const [categories, setCategories] = useState([]);
   const [items, setItems] = useState([]);
   const [suppliers, setSuppliers] = useState([]);

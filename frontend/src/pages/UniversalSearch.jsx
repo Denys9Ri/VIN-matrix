@@ -2,8 +2,9 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import api from '../api/axios';
 import { AppPage, Badge, PageHeader, useToast } from '../components/ui';
 import { Search, Plus, Minus, Box, Truck, X, Loader2, ChevronDown, ChevronUp, CornerDownRight, Info, Image as ImageIcon, Banknote, Edit3, Check, Filter, RefreshCcw, Activity, CarFront, History, KeyRound } from 'lucide-react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { adjustOrderPartQuantity, normalizeOrderPartQuantity, orderPartLineTotal, supplierPartDefaultQuantity } from '../utils/orderPartQuantity';
+import { defaultPartSalePrice, getSupplierSearchAvailability, SUPPLIER_SETTINGS_URL } from '../utils/partsSearch';
 
 const UniversalSearch = () => {
   const navigate = useNavigate();
@@ -19,6 +20,9 @@ const UniversalSearch = () => {
 
   const [loading, setLoading] = useState(false);
   const [hasSearched, setHasSearched] = useState(results.length > 0);
+  const [searchError, setSearchError] = useState('');
+  const [supplierSearchAvailability, setSupplierSearchAvailability] = useState('loading');
+  const searchRequestId = useRef(0);
   
   const [expandedAnalogs, setExpandedAnalogs] = useState(new Set()); 
   const [analogResults, setAnalogResults] = useState({});
@@ -62,6 +66,15 @@ const UniversalSearch = () => {
   }, [token, navigate]);
 
   useEffect(() => {
+    let active = true;
+    setSupplierSearchAvailability('loading');
+    api.get('/api/suppliers/')
+      .then(({ data }) => { if (active) setSupplierSearchAvailability(getSupplierSearchAvailability(data)); })
+      .catch(() => { if (active) setSupplierSearchAvailability('unknown'); });
+    return () => { active = false; };
+  }, [token]);
+
+  useEffect(() => {
     sessionStorage.setItem('searchQuery', query);
     sessionStorage.setItem('searchResults', JSON.stringify(results));
   }, [query, results]);
@@ -86,10 +99,19 @@ const UniversalSearch = () => {
   };
 
   const performSearch = async (searchString) => {
-    if (!searchString.trim()) return;
-    
+    const term = searchString.trim();
+    if (!term) return;
+    const requestId = ++searchRequestId.current;
+    setHasSearched(true);
+    setSearchError(term.length < 2 ? 'Введіть щонайменше два символи.' : '');
+    setResults([]);
+    setExpandedAnalogs(new Set());
+    setLocationFilter('');
+    setLoading(term.length >= 2);
+    if (term.length < 2) return;
+
     // ДОДАЄМО В ІСТОРІЮ ПОШУКУ
-    const upperSearch = searchString.trim().toUpperCase();
+    const upperSearch = term.toUpperCase();
     setSearchHistory(prev => {
       // Видаляємо такий самий запит, якщо він вже є, щоб перенести його на перше місце
       const filtered = prev.filter(item => item !== upperSearch);
@@ -99,12 +121,9 @@ const UniversalSearch = () => {
       return newHistory;
     });
 
-    setLoading(true);
-    setHasSearched(true);
-    setExpandedAnalogs(new Set()); 
-    setLocationFilter(''); 
     try {
-      const res = await api.get(`/api/search-parts/?q=${encodeURIComponent(searchString.trim())}`);
+      const res = await api.get(`/api/search-parts/?q=${encodeURIComponent(term)}`);
+      if (requestId !== searchRequestId.current) return;
       const initialResults = res.data.map(item => ({
         ...item,
         selectedWhIdx: 0 
@@ -112,9 +131,11 @@ const UniversalSearch = () => {
       setResults(initialResults);
       setSearchParams({}, { replace: true });
     } catch (error) {
-      console.error("Помилка пошуку", error);
+      if (requestId === searchRequestId.current) {
+        setSearchError('Не вдалося виконати пошук. Спробуйте ще раз.');
+      }
     } finally {
-      setLoading(false);
+      if (requestId === searchRequestId.current) setLoading(false);
     }
   };
 
@@ -281,7 +302,7 @@ const UniversalSearch = () => {
     
     const finalPart = {
       ...part,
-      source: selectedWh ? `${part.source} (${selectedWh.name})` : part.source,
+      source: selectedWh && !part.is_local ? `${part.source} (${selectedWh.name})` : part.source,
       buy_price: selectedWh ? (selectedWh.buy_price || part.buy_price) : part.buy_price,
       quantity: selectedWh ? `${selectedWh.quantity} шт` : part.quantity,
       supplier_accounts: Array.isArray(part.supplier_accounts) ? part.supplier_accounts : [],
@@ -291,12 +312,12 @@ const UniversalSearch = () => {
     setSelectedVisit(null);
     setVisitSearchQuery('');
     setSupplierAccountsError('');
-    const margin = companyInfo?.global_margin_percent ? parseFloat(companyInfo.global_margin_percent) : 0;
-    const sellPrice = (finalPart.buy_price * (1 + margin / 100)).toFixed(2);
+    const price = defaultPartSalePrice(finalPart, companyInfo?.global_margin_percent);
     const currentAccounts = finalPart.supplier_accounts;
     const currentDefaultAccount = currentAccounts.find(account => account.is_default) || currentAccounts[0];
     setAddToVisitData({
-      sell_price: sellPrice,
+      sell_price: price.value,
+      usesStockPrice: price.usesStockPrice,
       quantity: supplierPartDefaultQuantity(part),
       supplier_account: part.supplier_account_id || currentDefaultAccount?.id || '',
     });
@@ -435,7 +456,7 @@ const UniversalSearch = () => {
 
   return (
     <AppPage className="flex flex-col"><div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-6 md:mb-8 gap-4 mt-4 md:mt-0">
-        <PageHeader title="Глобальний пошук" subtitle="Шукайте запчастини на складі та у всіх постачальників." icon={<Search />} />
+        <PageHeader title="Пошук запчастин" subtitle="Шукайте на своєму складі та у підключених постачальників." icon={<Search />} />
         
         <div className="w-full lg:w-auto bg-white border border-slate-200 shadow-sm rounded-2xl p-3 flex items-center justify-between lg:justify-start gap-3">
           <div className="flex items-center gap-3">
@@ -506,7 +527,9 @@ const UniversalSearch = () => {
       {hasSearched && (
         <div className="bg-white border border-slate-200 rounded-2xl md:rounded-3xl p-4 md:p-8 flex-1">
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
-            <h2 className="text-base md:text-lg font-black uppercase text-slate-800">Результати пошуку: {displayedResults.length}</h2>
+            <h2 className="text-base md:text-lg font-black uppercase text-slate-800">
+              {loading ? 'Шукаємо запчастини…' : searchError ? 'Пошук запчастин' : `Результати пошуку: ${displayedResults.length}`}
+            </h2>
             
             {availableLocations.length > 0 && (
               <div className="flex items-center w-full lg:w-auto gap-2 bg-slate-50 px-3 py-2.5 rounded-xl border border-slate-200">
@@ -525,7 +548,24 @@ const UniversalSearch = () => {
             )}
           </div>
           
-          <div className="hidden md:block overflow-x-auto pb-4">
+          {searchError && <p role="alert" className="rounded-2xl bg-amber-50 p-4 text-sm font-bold text-amber-900">{searchError}</p>}
+          {!searchError && !loading && (supplierSearchAvailability === 'none' || (supplierSearchAvailability === 'unknown' && displayedResults.length === 0)) && (
+            <div role="status" className="mb-4 rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm text-slate-800">
+              <p className="font-bold">{supplierSearchAvailability === 'none' ? 'API-постачальники не підключені' : 'Не вдалося перевірити підключення постачальників'}</p>
+              <p className="mt-1">{supplierSearchAvailability === 'none' ? 'Пошук перевіряє лише ваш склад. Щоб бачити пропозиції постачальників, підключіть їх у налаштуваннях складу.' : 'Відсутність результатів не підтверджує відсутність деталі у постачальників.'}</p>
+              <Link to={SUPPLIER_SETTINGS_URL} className="mt-2 inline-block font-bold text-blue-800 underline underline-offset-2">Відкрити постачальників</Link>
+            </div>
+          )}
+          {!searchError && !loading && displayedResults.length === 0 && (
+            <p role="status" className="py-8 text-center text-sm font-bold text-slate-600">
+              {supplierSearchAvailability === 'loading'
+                ? 'Перевіряємо налаштування джерел…'
+                : supplierSearchAvailability === 'none'
+                  ? 'У вашому складі нічого не знайдено.'
+                  : 'За цим запитом немає результатів. Перевірте артикул або налаштування джерел.'}
+            </p>
+          )}
+          {displayedResults.length > 0 && <div className="hidden md:block overflow-x-auto pb-4">
             <table className="w-full text-left border-collapse min-w-[850px]">
               <thead>
                 <tr className="border-b-2 border-slate-100">
@@ -677,7 +717,7 @@ const UniversalSearch = () => {
                 )})}
               </tbody>
             </table>
-          </div>
+          </div>}
 
           <div className="md:hidden flex flex-col gap-4">
             {displayedResults.map(item => {
@@ -812,9 +852,6 @@ const UniversalSearch = () => {
             })}
           </div>
 
-          {displayedResults.length === 0 && !loading && (
-            <div className="text-center py-20 text-slate-400 font-bold uppercase md:hidden">Нічого не знайдено</div>
-          )}
         </div>
       )}
 
@@ -998,11 +1035,11 @@ const UniversalSearch = () => {
               )}
 
               <div>
-                <label className="text-[10px] font-black uppercase text-slate-500 mb-2 block">Ціна продажу клієнту (₴)</label>
+                <label htmlFor="attach-part-sale-price" className="text-[10px] font-black uppercase text-slate-500 mb-2 block">Ціна продажу клієнту (₴)</label>
                 <div className="flex items-center gap-3">
-                  <input required type="number" step="0.01" className="w-full bg-white border-2 border-slate-200 rounded-xl p-3 outline-none focus:border-emerald-500 font-black text-xl text-emerald-600" value={addToVisitData.sell_price} onChange={e => setAddToVisitData({...addToVisitData, sell_price: e.target.value})} />
-                  <div className="text-[10px] font-bold text-slate-400 bg-slate-100 px-2 py-1 rounded whitespace-nowrap">
-                    Націнка: {companyInfo?.global_margin_percent}%
+                  <input id="attach-part-sale-price" aria-describedby="attach-part-price-origin" required type="number" step="0.01" className="w-full bg-white border-2 border-slate-200 rounded-xl p-3 outline-none focus:border-emerald-500 font-black text-xl text-emerald-600" value={addToVisitData.sell_price} onChange={e => setAddToVisitData({...addToVisitData, sell_price: e.target.value})} />
+                  <div id="attach-part-price-origin" className="text-[10px] font-bold text-slate-400 bg-slate-100 px-2 py-1 rounded">
+                    {addToVisitData.usesStockPrice ? 'Стартова ціна зі складу' : `Стартова націнка: ${companyInfo?.global_margin_percent ?? 0}%`}
                   </div>
                 </div>
               </div>

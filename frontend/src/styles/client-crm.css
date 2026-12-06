@@ -8,7 +8,7 @@
 }
 .vm-crm-amount { white-space: normal; }
 .vm-crm-info-pill svg, .vm-crm-quick-grid button svg { flex-shrink: 0; }
-.vm-crm-stat-grid, .vm-crm-quick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.vm-crm-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .vm-crm-tab:focus-visible, .vm-crm-tabpanel:focus-visible {
   outline: 2px solid #187dac;
   outline-offset: -2px;
@@ -22,7 +22,6 @@ html[data-vm-theme="dark"] :is(.vm-crm-tab, .vm-crm-tabpanel):focus-visible { ou
 }
 @container crm-profile (min-width: 620px) {
   .vm-crm-stat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .vm-crm-quick-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
 @media (min-width: 768px) {
   .vm-crm-profile-info { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
@@ -40,4 +39,66 @@ html[data-vm-theme="dark"] :is(.vm-crm-tab, .vm-crm-tabpanel):focus-visible { ou
     flex: 1 1 14.25rem;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.25rem), 1fr));
   }
+}
+
+/* One visible edge for the whole profile. Round the painted sections rather
+   than clipping the layout (focus outlines and future overlays stay visible). */
+.vm-crm-profile-desktop {
+  --vm-crm-profile-radius: 28px;
+  border-radius: var(--vm-crm-profile-radius);
+}
+.vm-crm-profile-header {
+  border-radius: var(--vm-crm-profile-radius, 0px) var(--vm-crm-profile-radius, 0px) 0 0;
+}
+.vm-crm-profile-desktop .vm-crm-tabpanel {
+  border-radius: 0 0 var(--vm-crm-profile-radius) var(--vm-crm-profile-radius);
+}
+.vm-crm-hero, .vm-crm-profile-header {
+  background:
+    radial-gradient(ellipse at 95% 0%, #29639066, transparent 62%),
+    radial-gradient(ellipse at 5% 110%, #6450874d, transparent 65%),
+    linear-gradient(128deg, #142b48, #182b4a);
+}
+.vm-crm-hero {
+  border-color: #375370;
+  box-shadow: var(--vm-shadow);
+}
+.vm-crm-client-card[data-selected="true"] {
+  background: linear-gradient(125deg, #e9f7ff, #f4f8ff);
+}
+html[data-vm-theme="dark"] .vm-crm-client-card[data-selected="true"] {
+  background: linear-gradient(125deg, #173d5a, #1b2e49);
+}
+.vm-crm-client-card:focus-visible {
+  outline: 2px solid var(--vm-sky, #187dac);
+  outline-offset: -3px;
+}
+.vm-crm-client-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #8baec4 transparent;
+}
+html[data-vm-theme="dark"] .vm-crm-client-scroll { scrollbar-color: #516e8a transparent; }
+
+.vm-crm-quick-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.625rem), 1fr));
+}
+.vm-crm-quick-button span {
+  min-width: 0;
+  hyphens: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .vm-crm-client-card {
+    transition: background-color 140ms ease-out, border-color 140ms ease-out;
+  }
+  .vm-crm-quick-button {
+    transition: background-color 120ms ease-out;
+  }
+  .vm-crm-mobile-profile, .vm-crm-profile-desktop {
+    animation: vm-crm-appear 160ms ease-out;
+  }
+  .vm-crm-tabpanel:not([hidden]) {
+    animation: vm-crm-appear 140ms ease-out;
+  }
+  @keyframes vm-crm-appear { from { opacity: .65; } to { opacity: 1; } }
 }

@@ -1,0 +1,36 @@
+.vm-workspace-outlet { min-inline-size: 0; }
+
+.vm-workspace-pending {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .55rem;
+  min-block-size: 8rem;
+  padding: 1rem;
+  color: #41617b;
+  font-size: .9rem;
+  font-weight: 700;
+}
+
+.vm-workspace-pending--standalone { min-block-size: 100vh; min-block-size: 100dvh; }
+
+.vm-workspace-pending-dot {
+  display: inline-block;
+  width: .65rem;
+  height: .65rem;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #117bac;
+}
+
+html[data-vm-theme="dark"] .vm-workspace-pending { color: #c7def0; }
+html[data-vm-theme="dark"] .vm-workspace-pending-dot { background: #83d4ff; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .vm-workspace-pending-dot { animation: vm-workspace-pending-pulse 750ms ease-in-out infinite alternate; }
+}
+
+@keyframes vm-workspace-pending-pulse {
+  from { opacity: .55; transform: scale(.8); }
+  to { opacity: 1; transform: scale(1.1); }
+}

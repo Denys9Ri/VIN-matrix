@@ -1,11 +1,12 @@
-import React, { useState } from 'react';
-import { Outlet } from 'react-router-dom';
+import React, { Suspense, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Header from './Header';
 import MobileActionDock from './MobileActionDock';
 import MobileTablePolish from './MobileTablePolish';
 import SettingsProfileModalPolish from './SettingsProfileModalPolish';
 import SettingsSectionNav from './SettingsSectionNav';
+import { WorkspaceOutlet, WorkspacePending } from './WorkspaceMotion';
 import '../../styles/settings-profile-modal.css';
 import { useSiteTheme } from '../../components/theme/SiteTheme.jsx';
 
@@ -48,6 +49,8 @@ const DesktopLayoutCompatibility = () => (
 );
 
 const MainLayout = () => {
+  const { pathname } = useLocation();
+  const shownPath = useRef(pathname);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const { theme, toggleTheme } = useSiteTheme();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
@@ -82,7 +85,9 @@ const MainLayout = () => {
         <Header sidebarCollapsed={isSidebarCollapsed} onToggleSidebar={toggleSidebar} theme={theme} onToggleTheme={toggleTheme} />
         <main className="flex-1 w-full min-w-0 relative pb-[76px] md:pb-0">
           <SettingsSectionNav />
-          <Outlet />
+          <Suspense fallback={<WorkspacePending />}>
+            <WorkspaceOutlet shownPath={shownPath} />
+          </Suspense>
         </main>
       </div>
       <MobileTablePolish />

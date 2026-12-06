@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Bell, CheckCircle2, CreditCard, Loader2, Plus, RefreshCcw, X } from 'lucide-react';
 import api from '../../api/axios';
 import { paymentAmountForDraft, visitPaymentDebt } from '../../utils/visitPaymentDraft';
+import { publishVisitPaymentUpdate } from '../../utils/visitPaymentUpdate';
 
 const money = (v) => `${Number(v || 0).toLocaleString('uk-UA', { maximumFractionDigits: 2 })} ₴`;
 const num = (v) => Number(String(v || '').replace(',', '.')) || 0;
@@ -90,7 +91,7 @@ function VisitPaymentSession({ visitId, tabsBar }) {
 
   const paymentLabelMap = useMemo(() => Object.fromEntries([...fallbackPaymentTypes, ...normalizedPaymentTypes].map((item) => [item.key, item.label])), [normalizedPaymentTypes]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (afterConfirmedPayment = false) => {
     activeRequest.current?.abort();
     const request = new AbortController();
     activeRequest.current = request;
@@ -106,6 +107,7 @@ function VisitPaymentSession({ visitId, tabsBar }) {
       if (visitPaymentDebt(nextFinance) === null) throw new Error('Missing visit balance');
       freshFinance.current = nextFinance;
       setFinance(nextFinance);
+      if (afterConfirmedPayment) publishVisitPaymentUpdate(visitId, nextFinance);
       setPayments(Array.isArray(res.data?.results) ? res.data.results : []);
       if (res.data?.payment_types && typeof res.data.payment_types === 'object') {
         const fromApi = Object.entries(res.data.payment_types).map(([key, label]) => ({ key, label }));
@@ -135,14 +137,15 @@ function VisitPaymentSession({ visitId, tabsBar }) {
     setOpen(false);
   };
 
-  const afterPayment = (res, fallbackMessage) => {
+  const afterPayment = async (res, fallbackMessage) => {
     const nextFinance = res.data?.finance;
     const left = visitPaymentDebt(nextFinance);
     setForm((prev) => ({ ...prev, amount: null, comment: '' }));
     if (left === null) {
-      load();
+      await load(true);
       return;
     }
+    publishVisitPaymentUpdate(visitId, nextFinance);
     freshFinance.current = nextFinance;
     setPayments(Array.isArray(res.data?.payments) ? res.data.payments : []);
     setFinance(nextFinance);
@@ -177,13 +180,13 @@ function VisitPaymentSession({ visitId, tabsBar }) {
       payment_purpose: 'partial',
       comment: form.comment,
     });
-    afterPayment(res);
+    await afterPayment(res);
   }, 'Не вдалося додати оплату.');
 
   const closeDebt = () => submit(async () => {
     if (visitPaymentDebt(freshFinance.current) <= 0) return;
     const res = await api.post(`/api/visits/${visitId}/mark-paid/`, { payment_type: form.payment_type, comment: form.comment });
-    afterPayment(res, 'Борг закрито.');
+    await afterPayment(res, 'Борг закрито.');
   }, 'Не вдалося закрити борг.');
 
   const remindDebt = () => submit(async () => {

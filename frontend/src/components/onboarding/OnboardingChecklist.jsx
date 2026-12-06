@@ -1,49 +1,75 @@
 import React, { useEffect, useState } from 'react';
-import { Check, ChevronRight, ClipboardList, Loader2, X } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Check, ChevronDown, ChevronRight, ClipboardList, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import api from '../../api/axios';
 
 export default function OnboardingChecklist() {
-  const navigate = useNavigate();
   const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [dismissError, setDismissError] = useState(false);
 
-  const load = async () => {
-    try {
-      const res = await api.get('/api/onboarding/');
-      setData(res.data || null);
-    } catch {
-      setData(null);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    let active = true;
+    api.get('/api/onboarding/')
+      .then((response) => { if (active) setData(response.data || null); })
+      .catch(() => { if (active) setData(null); });
+    return () => { active = false; };
+  }, []);
 
   const dismiss = async () => {
     setBusy(true);
+    setDismissError(false);
     try {
       await api.patch('/api/onboarding/', { action: 'dismiss_checklist' });
       setData((prev) => prev ? { ...prev, show_checklist: false } : prev);
+    } catch {
+      setDismissError(true);
     } finally {
       setBusy(false);
     }
   };
 
-  if (loading || !data?.show_checklist) return null;
+  if (!data?.show_checklist) return null;
   const items = data.checklist || [];
-  const done = data.progress?.done || items.filter((item) => item.done).length;
-  const total = data.progress?.total || items.length;
+  const done = data.progress?.done ?? items.filter((item) => item.done).length;
+  const total = data.progress?.total ?? items.length;
+  const resumeUrl = items.find((item) => !item.done)?.route || '/onboarding?step=1';
 
   return (
-    <section className="mb-6 overflow-hidden rounded-[30px] border border-blue-100 bg-white shadow-sm">
-      <div className="p-5 md:p-6 bg-gradient-to-r from-slate-950 via-blue-900 to-cyan-700 text-white flex flex-col md:flex-row md:items-start md:justify-between gap-4">
-        <div className="flex gap-3"><div className="w-11 h-11 rounded-2xl bg-white/10 flex items-center justify-center shrink-0"><ClipboardList size={21}/></div><div><p className="text-[10px] font-black uppercase tracking-[0.18em] text-blue-100">Запуск системи</p><h2 className="mt-1 text-xl md:text-2xl font-black uppercase italic">Налаштуйте VIN-matrix під себе</h2><p className="mt-1 text-sm font-semibold text-blue-50/85">Готово {done} з {total}. Можна завершувати поступово — система вже працює.</p></div></div>
-        <div className="flex items-center gap-2"><button type="button" onClick={() => navigate(items.find((item) => !item.done)?.route || '/onboarding?step=1')} className="rounded-2xl bg-white px-4 py-3 text-xs font-black uppercase text-slate-950 hover:bg-blue-50">Відкрити майстер</button><button type="button" disabled={busy} onClick={dismiss} className="rounded-xl p-3 text-blue-100 hover:bg-white/10 disabled:opacity-60" title="Сховати чеклист"><X size={16}/></button></div>
+    <section aria-labelledby="dashboard-setup-title" className="mb-3 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-sm sm:p-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-600"><ClipboardList size={18} aria-hidden="true" /></span>
+          <div>
+            <h2 id="dashboard-setup-title" className="text-sm font-black text-slate-900">Налаштування VIN-matrix</h2>
+            <p className="text-xs font-semibold text-slate-600">{done} з {total} виконано · можна завершити пізніше</p>
+          </div>
+        </div>
+        <div className="ml-auto flex items-center gap-1">
+          <Link to={resumeUrl} className="inline-flex min-h-[44px] items-center gap-1 rounded-xl px-2.5 text-xs font-bold text-blue-700 hover:bg-blue-50">
+            Продовжити налаштування <ChevronRight size={15} aria-hidden="true" />
+          </Link>
+          <button type="button" disabled={busy} onClick={dismiss} aria-label="Сховати чеклист налаштувань" title="Сховати чеклист налаштувань"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-slate-600 hover:bg-slate-100 disabled:opacity-60">
+            <X size={17} aria-hidden="true" />
+          </button>
+        </div>
       </div>
-      <div className="p-4 md:p-5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">{items.map((item) => <button key={item.id} type="button" onClick={() => navigate(item.route || '/onboarding?step=1')} className={`text-left rounded-2xl border p-4 transition flex items-start gap-3 ${item.done ? 'border-emerald-100 bg-emerald-50/60' : 'border-slate-100 bg-slate-50 hover:border-blue-200 hover:bg-blue-50/50'}`}><span className={`mt-0.5 w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${item.done ? 'bg-emerald-600 text-white' : 'bg-white border border-slate-200 text-slate-400'}`}>{item.done ? <Check size={14}/> : <span className="text-[10px] font-black">{item.required ? '!' : '○'}</span>}</span><span className="min-w-0 flex-1"><span className="block text-sm font-black text-slate-900">{item.title}</span><span className="mt-1 block text-xs font-semibold leading-relaxed text-slate-500">{item.subtitle}</span></span>{!item.done && <ChevronRight size={16} className="mt-1 text-slate-400 shrink-0"/>}</button>)}</div>
+      {dismissError && <p role="alert" className="my-1 text-sm text-rose-700">Не вдалося сховати чеклист. Спробуйте ще раз.</p>}
+      <details className="group">
+        <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-1 rounded-xl px-2 text-xs font-bold text-slate-600 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
+          <ChevronDown size={16} className="transition-transform group-open:rotate-180" aria-hidden="true" /> Усі кроки налаштування
+        </summary>
+        <ul className="mt-1 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          {items.map((item) => <li key={item.id}>
+            <Link to={item.route || '/onboarding?step=1'} className="flex h-full items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 hover:bg-blue-50">
+              <span className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md ${item.done ? 'bg-emerald-600 text-white' : 'border border-slate-300 text-slate-600'}`} aria-hidden="true">{item.done ? <Check size={13} /> : '○'}</span>
+              <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-slate-900">{item.title}</span><span className="mt-1 block text-xs text-slate-600">{item.subtitle}</span>{item.done && <span className="sr-only">Виконано</span>}</span>
+              <ChevronRight size={16} className="mt-1 shrink-0 text-slate-500" aria-hidden="true" />
+            </Link>
+          </li>)}
+        </ul>
+      </details>
     </section>
   );
 }

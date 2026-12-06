@@ -22,6 +22,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import api from '../api/axios';
+import useDashboardCreate from '../components/dashboard/useDashboardCreate';
 
 const field =
   'w-full bg-slate-50 border-2 border-slate-200 rounded-xl px-4 py-3 text-sm font-bold outline-none focus:bg-white focus:border-blue-500';
@@ -306,6 +307,11 @@ export default function StoreOrdersDictionaryBoard() {
   const [orderForm, setOrderForm] = useState({ ...emptyOrder });
   const [partForm, setPartForm] = useState({ ...emptyPart });
   const [quick, setQuick] = useState({ ...emptyQuick });
+
+  useDashboardCreate(() => {
+    setOrderForm({ ...emptyOrder });
+    setModal('order');
+  });
 
   const [ttnForm, setTtnForm] = useState({ ...emptyTtnForm });
   const [ttnProfiles, setTtnProfiles] = useState([]);

@@ -1,3 +1,4 @@
+import { getPartsVisitId, visitPartsReturnUrl } from '../utils/visitPartsSearch';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import api from '../api/axios';
 import { AppPage, Badge, PageHeader, useToast } from '../components/ui';
@@ -8,7 +9,32 @@ import { defaultPartSalePrice, getSupplierSearchAvailability, SUPPLIER_SETTINGS_
 
 const UniversalSearch = () => {
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams(); 
+  const [searchParams, setSearchParams] = useSearchParams();
+  // A present but malformed context is not the same as standalone search.
+  const rawPartsVisitId = searchParams.get('partsVisit');
+  const partsVisitId = getPartsVisitId(rawPartsVisitId);
+  const linked = rawPartsVisitId !== null;
+  const [checkedContext, setCheckedContext] = useState(null);
+  const [addInProgress, setAddInProgress] = useState(false);
+  const addLock = useRef(false);
+  const linkedVisit = partsVisitId && checkedContext?.id === partsVisitId ? checkedContext.visit : null;
+  const checkingVisit = Boolean(partsVisitId && checkedContext?.id !== partsVisitId);
+  const currentParams = useRef(searchParams);
+  currentParams.current = searchParams;
+  const returnUrl = linkedVisit && visitPartsReturnUrl(linkedVisit.id);
+
+  useEffect(() => {
+    setCheckedContext(null);
+    if (!partsVisitId) return;
+    let active = true;
+    api.get(`/api/visits/${partsVisitId}/`)
+      .then(({ data }) => {
+        if (active) setCheckedContext({ id: partsVisitId, visit: getPartsVisitId(data?.id) === partsVisitId ? data : null });
+      })
+      .catch(() => { if (active) setCheckedContext({ id: partsVisitId, visit: null }); });
+    return () => { active = false; };
+  }, [partsVisitId]);
+
   
   const [query, setQuery] = useState(sessionStorage.getItem('searchQuery') || '');
   const [results, setResults] = useState(JSON.parse(sessionStorage.getItem('searchResults')) || []);
@@ -23,6 +49,7 @@ const UniversalSearch = () => {
   const [searchError, setSearchError] = useState('');
   const [supplierSearchAvailability, setSupplierSearchAvailability] = useState('loading');
   const searchRequestId = useRef(0);
+  useEffect(() => () => { searchRequestId.current += 1; }, []);
   
   const [expandedAnalogs, setExpandedAnalogs] = useState(new Set()); 
   const [analogResults, setAnalogResults] = useState({});
@@ -129,7 +156,11 @@ const UniversalSearch = () => {
         selectedWhIdx: 0 
       }));
       setResults(initialResults);
-      setSearchParams({}, { replace: true });
+      if (currentParams.current === searchParams && searchParams.has('q')) {
+        const nextParams = new URLSearchParams(searchParams);
+        nextParams.delete('q');
+        setSearchParams(nextParams, { replace: true });
+      }
     } catch (error) {
       if (requestId === searchRequestId.current) {
         setSearchError('Не вдалося виконати пошук. Спробуйте ще раз.');
@@ -302,6 +333,7 @@ const UniversalSearch = () => {
     
     const finalPart = {
       ...part,
+      visitContext: rawPartsVisitId,
       source: selectedWh && !part.is_local ? `${part.source} (${selectedWh.name})` : part.source,
       buy_price: selectedWh ? (selectedWh.buy_price || part.buy_price) : part.buy_price,
       quantity: selectedWh ? `${selectedWh.quantity} шт` : part.quantity,
@@ -361,7 +393,9 @@ const UniversalSearch = () => {
 
   const handleAddToVisit = async (e) => {
     e.preventDefault();
-    if (!selectedVisit) { toast.warning('Будь ласка, знайдіть та оберіть замовлення/авто!'); return; }
+    if (!selectedPart || selectedPart.visitContext !== rawPartsVisitId || addLock.current) return;
+    const targetVisit = linked ? linkedVisit : selectedVisit;
+    if (!targetVisit) { toast.warning('Будь ласка, знайдіть та оберіть замовлення/авто!'); return; }
     if (!selectedPart.is_local && selectedPart.supplier_accounts?.length > 0 && !addToVisitData.supplier_account) {
       toast.warning('Оберіть акаунт постачальника.');
       return;
@@ -369,7 +403,7 @@ const UniversalSearch = () => {
     
     const orderQuantity = normalizeOrderPartQuantity(addToVisitData.quantity);
     const payload = {
-      visit: selectedVisit.id, brand: selectedPart.brand, article: selectedPart.article,
+      visit: targetVisit.id, brand: selectedPart.brand, article: selectedPart.article,
       name: selectedPart.name, buy_price: selectedPart.buy_price, sell_price: addToVisitData.sell_price,
       quantity: orderQuantity, supplier: selectedPart.source, status: selectedPart.is_local ? 'ARRIVED' : 'WAITING',
       is_local: Boolean(selectedPart.is_local),
@@ -377,11 +411,25 @@ const UniversalSearch = () => {
       supplier_account: selectedPart.is_local ? null : (addToVisitData.supplier_account || null),
     };
 
+    addLock.current = true;
+    setAddInProgress(true);
     try {
       await api.post('/api/order-parts/', payload);
-      toast.success(`${orderQuantity} шт. додано до ${selectedVisit.plate}!`);
+      toast.success(`${orderQuantity} шт. додано до ${targetVisit.plate || `візиту №${targetVisit.id}`}!`);
       setSelectedPart(null);
-    } catch (error) { toast.error('Помилка додавання.'); }
+    } catch (error) {
+      const status = error.response?.status;
+      if (linked && [403, 404].includes(status)) {
+        setCheckedContext({ id: partsVisitId, visit: null });
+        setSelectedPart(null);
+        toast.error('Візит більше недоступний.');
+      } else {
+        toast.error('Не вдалося додати запчастину. Перевірте, чи візит ще відкритий, а потрібна кількість є в наявності.');
+      }
+    } finally {
+      addLock.current = false;
+      setAddInProgress(false);
+    }
   };
 
   const getBadgeStyle = (sourceName, isLocal) => {
@@ -457,6 +505,20 @@ const UniversalSearch = () => {
   return (
     <AppPage className="flex flex-col"><div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-6 md:mb-8 gap-4 mt-4 md:mt-0">
         <PageHeader title="Пошук запчастин" subtitle="Шукайте на своєму складі та у підключених постачальників." icon={<Search />} />
+        {linked && (
+          <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm text-slate-800">
+            {linkedVisit ? (
+              <p><strong>Візит №{linkedVisit.id}</strong>{linkedVisit.plate && ` · ${linkedVisit.plate}`}{linkedVisit.client && ` · ${linkedVisit.client}`}</p>
+            ) : (
+              <p>{checkingVisit ? 'Перевіряємо візит…' : 'Візит недоступний. Додавання до нього неможливе.'}</p>
+            )}
+            <div className="flex flex-wrap gap-3">
+              {returnUrl && <Link to={returnUrl} className="font-black text-blue-700 underline">Повернутися до запчастин візиту</Link>}
+              {!checkingVisit && !returnUrl && <Link to="/visits" className="font-black text-blue-700 underline">До дошки візитів</Link>}
+              <Link to="/search" className="font-bold text-blue-700 underline">Пошук без прив’язки</Link>
+            </div>
+          </div>
+        )}
         
         <div className="w-full lg:w-auto bg-white border border-slate-200 shadow-sm rounded-2xl p-3 flex items-center justify-between lg:justify-start gap-3">
           <div className="flex items-center gap-3">
@@ -632,7 +694,7 @@ const UniversalSearch = () => {
                         <span className="font-black text-slate-800 text-base block">{currentPrice.toLocaleString()} ₴</span>
                       </td>
                       <td className="p-3 pt-4 text-right align-top">
-                        <button onClick={() => openAddModal(item, safeIdx)} className="bg-emerald-500 text-white p-2.5 rounded-xl hover:bg-emerald-600 transition-colors shadow-md shadow-emerald-200 inline-block" title="Додати в замовлення">
+                        <button onClick={() => openAddModal(item, safeIdx)} className="bg-emerald-500 text-white p-2.5 rounded-xl hover:bg-emerald-600 transition-colors shadow-md shadow-emerald-200 inline-block" title={linked ? 'Додати до візиту' : 'Додати в замовлення'}>
                           <Plus size={18}/>
                         </button>
                       </td>
@@ -733,7 +795,7 @@ const UniversalSearch = () => {
                     <Badge variant="supplier" supplier={item.source} className="rounded-lg">
                       {item.is_local ? <Box size={12}/> : <Truck size={12}/>} {item.source}
                     </Badge>
-                    <button onClick={() => openAddModal(item, safeIdx)} className="bg-emerald-500 text-white p-2 rounded-xl hover:bg-emerald-600 transition-colors shadow-md shadow-emerald-200">
+                    <button onClick={() => openAddModal(item, safeIdx)} aria-label={linked ? 'Додати до візиту' : 'Додати в замовлення'} className="bg-emerald-500 text-white p-2 rounded-xl hover:bg-emerald-600 transition-colors shadow-md shadow-emerald-200">
                       <Plus size={18}/>
                     </button>
                   </div>
@@ -947,11 +1009,11 @@ const UniversalSearch = () => {
         </div>
       )}
 
-      {selectedPart && (
+      {selectedPart && selectedPart.visitContext === rawPartsVisitId && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-start justify-center p-4 z-50 overflow-y-auto">
           <div className="bg-white rounded-3xl w-full max-w-md p-6 md:p-8 relative mt-10 mb-10 shadow-2xl">
             <button onClick={() => setSelectedPart(null)} className="absolute right-4 top-4 text-slate-400 hover:bg-slate-100 p-2 rounded-full"><X size={20} /></button>
-            <h2 className="text-xl font-black uppercase mb-6 flex items-center gap-2"><Plus className="text-emerald-500"/> Додати в замовлення</h2>
+            <h2 className="text-xl font-black uppercase mb-6 flex items-center gap-2"><Plus className="text-emerald-500"/> {linked ? 'Додати до візиту' : 'Додати в замовлення'}</h2>
             
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-6 relative overflow-hidden">
               <div className={`absolute top-0 right-0 text-[9px] font-black uppercase tracking-widest px-3 py-1.5 rounded-bl-xl ${getBadgeStyle(selectedPart.source, selectedPart.is_local)}`}>
@@ -967,7 +1029,11 @@ const UniversalSearch = () => {
             </div>
 
             <div className="space-y-5">
-              <div>
+              {linked ? (
+                <p className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm font-bold text-blue-800">
+                  {linkedVisit ? `Візит №${linkedVisit.id}${linkedVisit.plate ? ` · ${linkedVisit.plate}` : ''}` : checkingVisit ? 'Перевіряємо візит…' : 'Візит недоступний'}
+                </p>
+              ) : <div>
                 <label className="text-[10px] font-black uppercase text-slate-500 mb-2 block">Знайдіть замовлення / авто</label>
                 {!selectedVisit ? (
                   <div className="relative">
@@ -994,7 +1060,7 @@ const UniversalSearch = () => {
                     <button onClick={() => setSelectedVisit(null)} className="text-blue-400 hover:text-red-500 transition-colors"><X size={18}/></button>
                   </div>
                 )}
-              </div>
+              </div>}
 
               {!selectedPart.is_local && supplierAccountsLoading && selectedPart.supplier_accounts?.length === 0 && (
                 <div className="flex items-center gap-3 rounded-xl border-2 border-blue-100 bg-blue-50 px-4 py-3 text-blue-700">
@@ -1093,7 +1159,7 @@ const UniversalSearch = () => {
                 </div>
               </div>
 
-              <button onClick={handleAddToVisit} disabled={!selectedVisit || ((supplierAccountsLoading || supplierAccountsError) && selectedPart.supplier_accounts?.length === 0)} className="w-full bg-emerald-500 text-white p-4 rounded-xl font-black uppercase tracking-widest text-sm mt-4 shadow-lg shadow-emerald-200 hover:bg-emerald-600 transition-all disabled:opacity-30 disabled:grayscale">
+              <button onClick={handleAddToVisit} disabled={addInProgress || !(linked ? linkedVisit : selectedVisit) || ((supplierAccountsLoading || supplierAccountsError) && selectedPart.supplier_accounts?.length === 0)} className="w-full bg-emerald-500 text-white p-4 rounded-xl font-black uppercase tracking-widest text-sm mt-4 shadow-lg shadow-emerald-200 hover:bg-emerald-600 transition-all disabled:opacity-30 disabled:grayscale">
                 Додати {normalizeOrderPartQuantity(addToVisitData.quantity)} шт. у візит
               </button>
             </div>

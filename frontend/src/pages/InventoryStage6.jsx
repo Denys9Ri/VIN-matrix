@@ -33,7 +33,7 @@ export default function InventoryStage6() {
   const goToOperations = () => setMode('operations');
 
   return (
-    <div className="w-full min-h-screen bg-slate-50/40 px-3 py-4 md:px-6 md:py-6 2xl:px-8">
+    <div className="vm-workspace-canvas w-full min-h-screen bg-slate-50/40 px-3 py-4 md:px-6 md:py-6 2xl:px-8">
       <div className="mx-auto max-w-[1780px] space-y-5">
         <div className="rounded-[30px] border border-slate-200 bg-white p-3 shadow-sm">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">

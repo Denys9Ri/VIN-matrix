@@ -791,36 +791,34 @@ const UniversalSearch = () => {
               return (
                 <div key={`mob_${item.id}`} className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col gap-3 relative overflow-hidden">
                   
-                  <div className="flex justify-between items-center">
-                    <Badge variant="supplier" supplier={item.source} className="rounded-lg">
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge variant="supplier" supplier={item.source} className="min-w-0 rounded-lg">
                       {item.is_local ? <Box size={12}/> : <Truck size={12}/>} {item.source}
                     </Badge>
-                    <button onClick={() => openAddModal(item, safeIdx)} aria-label={linked ? 'Додати до візиту' : 'Додати в замовлення'} className="bg-emerald-500 text-white p-2 rounded-xl hover:bg-emerald-600 transition-colors shadow-md shadow-emerald-200">
+                    <button onClick={() => openAddModal(item, safeIdx)} aria-label={linked ? 'Додати до візиту' : 'Додати в замовлення'} className="shrink-0 bg-emerald-500 text-white p-2 rounded-xl hover:bg-emerald-600 transition-colors shadow-md shadow-emerald-200">
                       <Plus size={18}/>
                     </button>
                   </div>
 
-                  <div className="flex justify-between items-start">
-                    <div>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                       <p className="font-black text-base text-slate-800 leading-tight">{item.article}</p>
                       <p className="text-[10px] font-bold text-blue-500 uppercase mt-0.5">{item.brand}</p>
                     </div>
-                    <div className="text-right">
-                      <span className="font-black text-slate-800 text-lg block">{currentPrice.toLocaleString()} ₴</span>
-                    </div>
+                    <span className="shrink-0 whitespace-nowrap text-right font-black text-slate-800 text-lg">{currentPrice.toLocaleString()} ₴</span>
                   </div>
 
                   <div className="flex items-start gap-2 bg-slate-50 p-2 rounded-lg border border-slate-100">
-                    <p className="font-bold text-xs text-slate-700 leading-snug flex-1">{item.name}</p>
+                    <p className="font-bold text-xs text-slate-700 leading-snug min-w-0 flex-1 [overflow-wrap:anywhere]">{item.name}</p>
                     <button onClick={() => openInfoModal(item)} className="text-slate-400 hover:text-blue-600 p-1 rounded-full shrink-0"><Info size={16}/></button>
                   </div>
 
                   <div className="flex flex-col gap-2 mt-1">
                     {item.warehouses && item.warehouses.length > 1 ? (
                       <div className="flex items-center justify-between bg-slate-100 p-2 rounded-xl border border-slate-200">
-                        <span className="font-bold text-slate-600 text-xs px-2 whitespace-nowrap">{currentQty}</span>
+                        <span className="font-bold text-slate-600 text-xs px-2 text-center [overflow-wrap:anywhere]">{currentQty}</span>
                         <select 
-                          className="text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-lg px-2 py-1.5 outline-none flex-1 ml-2 truncate"
+                          className="text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-lg px-2 py-1.5 outline-none min-w-0 flex-1 ml-2 truncate"
                           value={safeIdx}
                           onChange={(e) => updateSelectedWarehouse(item.id, e.target.value)}
                         >
@@ -831,7 +829,7 @@ const UniversalSearch = () => {
                       </div>
                     ) : (
                       <div className="bg-slate-100 p-2 rounded-xl border border-slate-200 flex justify-center">
-                        <span className="font-bold text-slate-600 text-xs">{currentQty}</span>
+                        <span className="font-bold text-slate-600 text-xs [overflow-wrap:anywhere]">{currentQty}</span>
                       </div>
                     )}
 
@@ -863,7 +861,7 @@ const UniversalSearch = () => {
                              return (
                                <div key={analog.id} className={`bg-white p-3 rounded-xl border border-slate-100 shadow-sm flex flex-col gap-2 relative ${!isAvailable ? 'opacity-60 grayscale' : ''}`}>
                                   <button onClick={() => openAddModal(analog, analogWhIdx)} disabled={!isAvailable} className="absolute right-3 top-3 bg-emerald-500 text-white p-1.5 rounded-lg hover:bg-emerald-600 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"><Plus size={14}/></button>
-                                  <div className="pr-8 space-y-1.5">
+                                  <div className="pr-8 space-y-1.5 [overflow-wrap:anywhere]">
                                     <Badge variant="supplier" supplier={analog.source} className="rounded-md px-2 py-1 text-[8px]">
                                       <Truck size={10}/> {analog.source || 'Постачальник'}
                                     </Badge>
@@ -879,9 +877,9 @@ const UniversalSearch = () => {
                                     </p>
                                     <p className="text-[10px] font-bold text-blue-500 uppercase">{analog.brand}</p>
                                   </div>
-                                  <p className="font-bold text-[11px] text-slate-600 leading-snug">{analog.name}</p>
+                                  <p className="font-bold text-[11px] text-slate-600 leading-snug [overflow-wrap:anywhere]">{analog.name}</p>
                                   
-                                  <div className="flex items-center justify-between border-t border-slate-50 pt-2 mt-1">
+                                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-50 pt-2 mt-1">
                                     {analog.warehouses && analog.warehouses.length > 1 ? (
                                        <select 
                                          className="text-[10px] font-bold text-slate-600 bg-slate-50 border border-slate-200 rounded-md px-1 py-1 outline-none w-28 truncate"
@@ -895,7 +893,7 @@ const UniversalSearch = () => {
                                      ) : (
                                        <span className="font-bold text-slate-600 text-[10px] bg-slate-50 px-2 py-1 rounded-lg border border-slate-100 truncate w-24 text-center">{analogQty}</span>
                                      )}
-                                     <span className="font-black text-slate-800 text-sm">{analogPrice.toLocaleString()} ₴</span>
+                                     <span className="ml-auto shrink-0 whitespace-nowrap font-black text-slate-800 text-sm">{analogPrice.toLocaleString()} ₴</span>
                                   </div>
                                </div>
                              );
@@ -1011,20 +1009,20 @@ const UniversalSearch = () => {
 
       {selectedPart && selectedPart.visitContext === rawPartsVisitId && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-start justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-white rounded-3xl w-full max-w-md p-6 md:p-8 relative mt-10 mb-10 shadow-2xl">
+          <div className="bg-white rounded-3xl w-full min-w-0 max-w-md p-4 sm:p-6 md:p-8 relative mt-10 mb-10 shadow-2xl">
             <button onClick={() => setSelectedPart(null)} className="absolute right-4 top-4 text-slate-400 hover:bg-slate-100 p-2 rounded-full"><X size={20} /></button>
-            <h2 className="text-xl font-black uppercase mb-6 flex items-center gap-2"><Plus className="text-emerald-500"/> {linked ? 'Додати до візиту' : 'Додати в замовлення'}</h2>
+            <h2 className="text-xl font-black uppercase mb-6 flex items-center gap-2 pr-8"><Plus className="text-emerald-500"/> {linked ? 'Додати до візиту' : 'Додати в замовлення'}</h2>
             
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-6 relative overflow-hidden">
-              <div className={`absolute top-0 right-0 text-[9px] font-black uppercase tracking-widest px-3 py-1.5 rounded-bl-xl ${getBadgeStyle(selectedPart.source, selectedPart.is_local)}`}>
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-6 [overflow-wrap:anywhere]">
+              <div className={`mb-2 ml-auto w-fit max-w-full rounded-lg px-2 py-1 text-right text-[9px] font-black uppercase tracking-widest !whitespace-normal ${getBadgeStyle(selectedPart.source, selectedPart.is_local)}`}>
                 {selectedPart.source}
               </div>
 
               <p className="font-black text-slate-800 text-lg leading-tight mb-1">{selectedPart.article}</p>
-              <p className="text-xs font-bold text-slate-500 uppercase mb-3 pr-20">{selectedPart.brand} | {selectedPart.name}</p>
-              <div className="flex justify-between items-end border-t border-slate-200 pt-2">
+              <p className="text-xs font-bold text-slate-500 uppercase mb-3">{selectedPart.brand} | {selectedPart.name}</p>
+              <div className="flex flex-wrap justify-between items-end gap-2 border-t border-slate-200 pt-2">
                 <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Закупка:</span>
-                <span className="font-black text-slate-800 text-lg">{selectedPart.buy_price.toLocaleString()} ₴</span>
+                <span className="ml-auto shrink-0 whitespace-nowrap font-black text-slate-800 text-lg">{selectedPart.buy_price.toLocaleString()} ₴</span>
               </div>
             </div>
 
@@ -1103,7 +1101,7 @@ const UniversalSearch = () => {
               <div>
                 <label htmlFor="attach-part-sale-price" className="text-[10px] font-black uppercase text-slate-500 mb-2 block">Ціна продажу клієнту (₴)</label>
                 <div className="flex items-center gap-3">
-                  <input id="attach-part-sale-price" aria-describedby="attach-part-price-origin" required type="number" step="0.01" className="w-full bg-white border-2 border-slate-200 rounded-xl p-3 outline-none focus:border-emerald-500 font-black text-xl text-emerald-600" value={addToVisitData.sell_price} onChange={e => setAddToVisitData({...addToVisitData, sell_price: e.target.value})} />
+                  <input id="attach-part-sale-price" aria-describedby="attach-part-price-origin" required type="number" step="0.01" className="min-w-0 w-full bg-white border-2 border-slate-200 rounded-xl p-3 outline-none focus:border-emerald-500 font-black text-xl text-emerald-600" value={addToVisitData.sell_price} onChange={e => setAddToVisitData({...addToVisitData, sell_price: e.target.value})} />
                   <div id="attach-part-price-origin" className="text-[10px] font-bold text-slate-400 bg-slate-100 px-2 py-1 rounded">
                     {addToVisitData.usesStockPrice ? 'Стартова ціна зі складу' : `Стартова націнка: ${companyInfo?.global_margin_percent ?? 0}%`}
                   </div>
@@ -1149,13 +1147,13 @@ const UniversalSearch = () => {
               </div>
 
               <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4 space-y-2">
-                <div className="flex items-center justify-between gap-3 text-xs font-bold text-slate-500">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs font-bold text-slate-500">
                   <span>Закупка за {normalizeOrderPartQuantity(addToVisitData.quantity)} шт.</span>
-                  <span>{orderPartLineTotal(selectedPart.buy_price, addToVisitData.quantity).toLocaleString('uk-UA', { maximumFractionDigits: 2 })} ₴</span>
+                  <span className="ml-auto whitespace-nowrap">{orderPartLineTotal(selectedPart.buy_price, addToVisitData.quantity).toLocaleString('uk-UA', { maximumFractionDigits: 2 })} ₴</span>
                 </div>
-                <div className="flex items-center justify-between gap-3 border-t border-emerald-100 pt-2">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-emerald-100 pt-2">
                   <span className="text-[10px] font-black uppercase tracking-wider text-emerald-700">Загальна сума продажу</span>
-                  <span className="text-xl font-black text-emerald-700">{orderPartLineTotal(addToVisitData.sell_price, addToVisitData.quantity).toLocaleString('uk-UA', { maximumFractionDigits: 2 })} ₴</span>
+                  <span className="ml-auto whitespace-nowrap text-xl font-black text-emerald-700">{orderPartLineTotal(addToVisitData.sell_price, addToVisitData.quantity).toLocaleString('uk-UA', { maximumFractionDigits: 2 })} ₴</span>
                 </div>
               </div>
 

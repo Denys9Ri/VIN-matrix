@@ -735,19 +735,18 @@ function TabBar({ tab, setTab }) {
   ];
 
   return (
-    <div className="mb-5 overflow-x-auto rounded-3xl border border-slate-200 bg-white p-2 shadow-sm [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      <div className="flex min-w-max gap-2">
-        {tabs.map(([key, icon, label]) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setTab(key)}
-            className={`flex items-center gap-2 whitespace-nowrap rounded-2xl px-4 py-3 text-xs font-black uppercase transition ${tab === key ? 'bg-blue-600 text-white shadow-md shadow-blue-100' : 'text-slate-500 hover:bg-slate-50'}`}
-          >
-            {icon}{label}
-          </button>
-        ))}
-      </div>
+    <div role="group" aria-label="Розділи складу" className="mb-5 flex flex-wrap gap-2 rounded-3xl border border-slate-200 bg-white p-2 shadow-sm">
+      {tabs.map(([key, icon, label]) => (
+        <button
+          key={key}
+          type="button"
+          aria-pressed={tab === key}
+          onClick={() => setTab(key)}
+          className={`flex min-h-11 max-w-full items-center gap-2 rounded-2xl px-3 py-3 text-xs font-black uppercase transition sm:px-4 [&>svg]:shrink-0 ${tab === key ? 'bg-blue-600 text-white shadow-md shadow-blue-100' : 'text-slate-500 hover:bg-slate-50'}`}
+        >
+          {icon}<span>{label}</span>
+        </button>
+      ))}
     </div>
   );
 }
@@ -1303,7 +1302,7 @@ function SectionHeader({ title, subtitle, actions }) {
 function Panel({ children }) { return <Card padding="lg" className="min-w-0">{children}</Card>; }
 function Notice({ text, onClose }) { return <div className="mb-5"><Alert variant="info"><div className="flex items-start justify-between gap-3"><span>{text}</span>{onClose && <button type="button" onClick={onClose}><X size={16} /></button>}</div></Alert></div>; }
 function Modal({ title, onClose, children, wide }) { return <UiModal open onClose={onClose} title={title} size={wide ? 'lg' : 'md'}>{children}</UiModal>; }
-function Stat({ icon, label, value, danger }) { return <Card variant="metric" padding="sm"><div className="flex items-center gap-2 text-[10px] font-black uppercase text-slate-400">{icon}{label}</div><p className={`mt-2 text-xl font-black ${danger ? 'text-rose-600' : 'text-slate-900'}`}>{value}</p></Card>; }
+function Stat({ icon, label, value, danger }) { return <Card variant="metric" padding="sm"><div className="flex items-center gap-2 text-[10px] font-black uppercase text-slate-400">{icon}{label}</div><p className={`mt-2 text-xl font-black tabular-nums [overflow-wrap:anywhere] ${danger ? 'text-rose-600' : 'text-slate-900'}`}>{value}</p></Card>; }
 function Category({ active, onClick, label }) { return <button type="button" onClick={onClick} className={`whitespace-nowrap rounded-xl px-4 py-2.5 text-xs font-black ${active ? 'bg-blue-600 text-white' : 'bg-slate-50 text-slate-600 hover:bg-slate-100'}`}>{label}</button>; }
 function Small({ label, value, strong, warn, good }) { return <div className={`rounded-xl border p-2 ${warn ? 'border-amber-100 bg-amber-50' : good ? 'border-emerald-100 bg-emerald-50' : 'border-slate-100 bg-white'}`}><p className="text-[9px] font-black uppercase text-slate-400">{label}</p><p className={`break-words text-xs font-black ${strong ? 'text-slate-900' : warn ? 'text-amber-700' : good ? 'text-emerald-700' : 'text-slate-800'}`}>{value}</p></div>; }
 function Input({ value, onChange, ...props }) { return <UiInput {...props} value={value || ''} onChange={(event) => onChange(event.target.value)} />; }

@@ -1997,6 +1997,17 @@ function LabeledSelect({ label, value, onChange, children, hint }) {
   );
 }
 function InfoCard({label,value}){return <div className="bg-slate-50 border border-slate-100 rounded-2xl p-4 min-w-0"><p className="text-[11px] font-black uppercase text-slate-400">{label}</p><p className="font-black text-slate-800 text-sm mt-1 break-words">{value||'—'}</p></div>}
-function Row({title,sub,price,onDelete}){return <div className="p-3 bg-slate-50 rounded-xl border flex justify-between items-center gap-3"><div><p className="font-bold text-slate-700 text-sm">{title}</p><p className="text-xs text-slate-400">{sub}</p></div><div className="flex items-center gap-3"><p className="font-black text-sm text-slate-800">{price}</p><button onClick={onDelete} className="text-red-500 p-1"><Trash2 size={16}/></button></div></div>}
+function Row({ title, sub, price, onDelete }) {
+  return <div className="flex flex-col gap-2 rounded-xl border bg-slate-50 p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+    <div className="min-w-0">
+      <p className="break-words text-sm font-bold text-slate-700">{title}</p>
+      <p className="break-words text-xs text-slate-400">{sub}</p>
+    </div>
+    <div className="flex shrink-0 items-center justify-end gap-3">
+      <p className="whitespace-nowrap text-sm font-black tabular-nums text-slate-800">{price}</p>
+      <button type="button" onClick={onDelete} aria-label="Видалити роботу" className="shrink-0 p-1 text-red-500"><Trash2 size={16}/></button>
+    </div>
+  </div>;
+}
 function EmptyPanel({text}){return <div className="bg-slate-50 rounded-2xl border border-slate-100 p-6 text-center text-slate-400 font-bold text-sm">{text}</div>}
 function ScanOverlay(){return <div className="absolute inset-0 bg-slate-900/90 z-20 flex flex-col items-center justify-center text-center"><Loader2 className="animate-spin text-white mb-4" size={38}/><h3 className="text-white font-black text-xl">Розпізнаємо техпаспорт</h3><p className="text-slate-300 text-sm font-semibold mt-1">Після скану покажемо дані для перевірки</p></div>}

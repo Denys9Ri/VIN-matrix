@@ -34,3 +34,52 @@ html[data-vm-theme="dark"] .vm-workspace-pending-dot { background: #83d4ff; }
   from { opacity: .55; transform: scale(.8); }
   to { opacity: 1; transform: scale(1.1); }
 }
+
+/* A non-interactive sheet opens left to right. Its textured edge is the only
+   moving layer; the underlying route and viewport-fixed dialogs never move. */
+.vm-workspace-outlet { position: relative; }
+.vm-workspace-reveal {
+  position: absolute;
+  z-index: 11;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  --vm-reveal-surface: #ebf5fc;
+  --vm-reveal-tint: #dceefa;
+  --vm-reveal-beam: 43 145 212;
+  --vm-reveal-trace: 55 130 177;
+}
+html[data-vm-theme="dark"] .vm-workspace-reveal {
+  --vm-reveal-surface: #0e1b2c;
+  --vm-reveal-tint: #152a42;
+  --vm-reveal-beam: 113 211 255;
+  --vm-reveal-trace: 115 190 244;
+}
+.vm-workspace-reveal[hidden] { display: none; }
+.vm-workspace-reveal-sheet {
+  position: absolute;
+  inset-inline: 0;
+  top: var(--vm-reveal-offset, 0px);
+  block-size: 100vh;
+  block-size: 100dvh;
+  background:
+    radial-gradient(ellipse at 0 var(--vm-reveal-origin, 92px), var(--vm-reveal-tint), transparent 72%),
+    var(--vm-reveal-surface);
+}
+.vm-workspace-reveal-sheet::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  right: 100%;
+  width: 80px;
+  background:
+    radial-gradient(ellipse 72px 132px at right var(--vm-reveal-origin, 92px), rgb(var(--vm-reveal-beam) / .31), transparent),
+    repeating-linear-gradient(0deg, rgb(var(--vm-reveal-trace) / .10) 0 1px, transparent 1px 6px),
+    linear-gradient(90deg, transparent, rgb(var(--vm-reveal-beam) / .13) 91%, rgb(var(--vm-reveal-beam) / .48) 99%);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000);
+  mask-image: linear-gradient(90deg, transparent, #000);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vm-workspace-reveal { display: none; }
+}

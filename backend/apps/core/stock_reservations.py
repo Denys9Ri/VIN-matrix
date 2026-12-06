@@ -82,8 +82,14 @@ def _change_stock_reserved(inventory_id, delta):
     try:
         with connection.cursor() as cursor:
             cursor.execute(
-                'UPDATE core_inventoryitem SET reserved_quantity = GREATEST(COALESCE(reserved_quantity, 0) + %s, 0) WHERE id=%s',
-                [int(delta or 0), inventory_id]
+                '''
+                UPDATE core_inventoryitem
+                SET reserved_quantity = CASE
+                    WHEN COALESCE(reserved_quantity, 0) + %s >= 0 THEN COALESCE(reserved_quantity, 0) + %s
+                    ELSE 0 END
+                WHERE id=%s
+                ''',
+                [int(delta or 0), int(delta or 0), inventory_id]
             )
         return True
     except Exception as exc:

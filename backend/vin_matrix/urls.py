@@ -17,6 +17,7 @@ from apps.core.billing_views import (
 )
 from apps.core.system_health_views import SystemHealthView
 from apps.core.landing_views import LandingLeadView
+from apps.core.global_search_views import GlobalSearchView
 from apps.core.security_auth_views import (
     SecureChangePasswordView,
     SecureTokenObtainPairView,
@@ -190,6 +191,7 @@ urlpatterns = [
     path('api/settings/options/bulk/', CompanyOptionBulkView.as_view(), name='settings-options-bulk'),
     path('api/settings/options/<int:pk>/', CompanyOptionDetailView.as_view(), name='settings-option-detail'),
 
+    path('api/global-search/', GlobalSearchView.as_view(), name='global-search'),
     path('api/search-parts/', PartSearchView.as_view(), name='search-parts'),
     path('api/parts/search/', PartSearchView.as_view(), name='parts-search-alt'),
     path('api/part-search/', PartSearchView.as_view(), name='part-search-alt'),

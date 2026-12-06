@@ -1027,14 +1027,15 @@ class PartSearchView(APIView):
             for item in local_items:
                 results.append({
                     "id": f"local_{item.id}", "supplier_id": "local", "source": "Мій склад", "brand": item.brand, "article": item.article,
-                    "name": item.name, "buy_price": float(item.buy_price), "quantity": f"{item.quantity} шт",
+                    "name": item.name, "buy_price": float(item.buy_price), "sell_price": float(item.sell_price),
+                    "quantity": f"{item.quantity} шт",
                     "is_local": True, "sku": "", "min_qty": 1, "image_url": "", "description": "",
                     "warehouses": [{"name": "Мій склад", "quantity": f"{item.quantity} шт", "priority": 1, "buy_price": float(item.buy_price)}]
                 })
 
-        suppliers = Supplier.objects.filter(company=company)
+        suppliers = Supplier.objects.filter(company=company, is_active=True)
         if is_analog and sup_id:
-            suppliers = suppliers.filter(id=sup_id) 
+            suppliers = suppliers.filter(id=sup_id)
         
         for sup in suppliers:
             prefs = sup.warehouse_prefs if isinstance(sup.warehouse_prefs, list) else []

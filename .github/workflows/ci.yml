@@ -24,8 +24,10 @@ jobs:
           DEBUG: 'False'
           SECRET_KEY: ci-only-secret-key-with-enough-length-for-tests
           ALLOWED_HOSTS: localhost,127.0.0.1,testserver
-      - run: python manage.py test apps.core.tests.test_api_smoke apps.core.tests.test_diagnostic_recommendation_flow apps.core.tests.test_mechanic_access_payroll apps.core.tests.test_security_boundaries apps.crm.test_acceptance_photos apps.push_notifications apps.finance.tests.test_finance_workspace --verbosity 2
+      - run: python manage.py test apps.core.tests.test_api_smoke apps.core.tests.test_global_search apps.core.tests.test_part_search_stock_prices apps.core.tests.test_stock_write_off apps.core.tests.test_diagnostic_recommendation_flow apps.core.tests.test_mechanic_access_payroll apps.core.tests.test_security_boundaries apps.crm.test_acceptance_photos apps.push_notifications apps.finance.tests.test_finance_workspace --verbosity 2
         env:
+          PYTHON_DOTENV_DISABLED: '1'
+          USE_POSTGRES: 'False'
           DEBUG: 'False'
           SECRET_KEY: ci-only-secret-key-with-enough-length-for-tests
           ALLOWED_HOSTS: localhost,127.0.0.1,testserver

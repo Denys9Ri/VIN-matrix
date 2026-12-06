@@ -1,11 +1,16 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Package, RefreshCcw, Settings2, Wallet } from 'lucide-react';
 import Inventory from './Inventory';
 import InventoryControlPanel from '../components/inventory/InventoryControlPanel';
 import api from '../api/axios';
 
 export default function InventoryStage6() {
-  const [mode, setMode] = useState('control');
+  const [params] = useSearchParams();
+  const supplierDeepLink = params.get('section') === 'suppliers';
+  const [mode, setMode] = useState(supplierDeepLink ? 'operations' : 'control');
+
+  useEffect(() => { if (supplierDeepLink) setMode('operations'); }, [supplierDeepLink]);
   const [insights, setInsights] = useState(null);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
@@ -53,7 +58,7 @@ export default function InventoryStage6() {
           <InventoryControlPanel insights={insights} loading={loading} onReceipt={goToOperations} />
         ) : (
           <div className="rounded-[34px] border border-slate-200 bg-white shadow-sm">
-            <Inventory />
+            <Inventory initialTab={supplierDeepLink ? 'suppliers' : 'stock'} />
           </div>
         )}
       </div>

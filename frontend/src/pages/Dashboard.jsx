@@ -831,7 +831,7 @@ const Dashboard = () => {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-screen font-black italic text-blue-600">
+      <div data-vm-entry-pending className="flex items-center justify-center min-h-screen font-black italic text-blue-600">
         <Loader2 className="animate-spin mr-2" />
         ЗАВАНТАЖЕННЯ ПАНЕЛІ...
       </div>
@@ -1041,7 +1041,7 @@ const KpiCard = ({ icon: Icon, title, value, subtitle, tone = 'blue', onClick })
   };
 
   return (
-    <button onClick={onClick} className="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm text-left hover:shadow-md hover:border-blue-200 transition-all group">
+    <button onClick={onClick} data-vm-enter="card" data-tone={tone} className="vm-dashboard-glass bg-white rounded-3xl p-5 border border-slate-200 shadow-sm text-left hover:shadow-md hover:border-blue-200 transition-all group">
       <div className="flex items-start justify-between mb-4">
         <div className={`h-11 w-11 rounded-2xl flex items-center justify-center border ${tones[tone] || tones.blue}`}>
           <Icon size={21} />

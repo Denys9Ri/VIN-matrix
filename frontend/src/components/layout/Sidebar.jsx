@@ -101,7 +101,7 @@ const Sidebar = ({ isOpen, closeMenu, desktopCollapsed = false, onDesktopCollaps
   ];
 
   const controlItems = [
-    { name: 'Панель', icon: <LayoutDashboard size={20} />, path: '/' },
+    { name: 'Панель', icon: <LayoutDashboard size={20} />, path: '/app' },
     ...(!isMechanic || permissions.can_view_analytics
       ? [{ name: 'Аналітика', icon: <LineChart size={20} />, path: '/analytics' }]
       : []),
@@ -209,7 +209,7 @@ const Sidebar = ({ isOpen, closeMenu, desktopCollapsed = false, onDesktopCollaps
                       <li key={item.path}>
                         <NavLink
                           to={item.path}
-                          end={item.path === '/'}
+                          end={item.path === '/app'}
                           onClick={closeMenu}
                           className={({ isActive }) =>
                             `flex min-h-[46px] items-center gap-3 rounded-xl px-4 py-3 text-sm font-bold transition-all ${

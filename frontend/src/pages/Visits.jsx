@@ -1,4 +1,5 @@
 import { getPartsVisitId, visitPartsSearchUrl } from '../utils/visitPartsSearch';
+import { WorkspacePending } from '../components/layout/WorkspaceMotion';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import {
@@ -840,7 +841,7 @@ export default function Visits() {
     items: boardVisits.filter((visit) => stoStatusMatches(visit.status, status)),
   })), [boardStatuses, boardVisits]);
 
-  if (loading) return <div className="h-screen flex items-center justify-center"><Loader2 className="animate-spin text-blue-600" size={40} /></div>;
+  if (loading) return <WorkspacePending board />;
 
   return (
     <AppPage>
@@ -912,14 +913,14 @@ function DateNavigator({ value, setValue, onPrev, onNext }) {
 function Column({ title, icon, items = [], onOpen, isStore, workPosts = [], mechanics = [], variant = 'pending' }) {
   const safeItems = listOf(items);
   const styles = {
-    pending: { box: 'from-amber-50 to-white border-amber-100', text: 'text-amber-700', badge: 'bg-amber-100' },
-    progress: { box: 'from-blue-50 to-white border-blue-100', text: 'text-blue-700', badge: 'bg-blue-100' },
-    done: { box: 'from-emerald-50 to-white border-emerald-100', text: 'text-emerald-700', badge: 'bg-emerald-100' },
+    pending: { box: 'border-amber-100', text: 'text-amber-700', badge: 'bg-amber-100' },
+    progress: { box: 'border-blue-100', text: 'text-blue-700', badge: 'bg-blue-100' },
+    done: { box: 'border-emerald-100', text: 'text-emerald-700', badge: 'bg-emerald-100' },
   };
   const s = styles[variant] || styles.pending;
 
   return (
-    <div className={`bg-gradient-to-br ${s.box} rounded-3xl p-4 border shadow-sm`}>
+    <div data-vm-enter="card" data-tone={variant} className={`vm-visit-glass ${s.box} rounded-3xl p-4 border`}>
       <h3 className={`font-black uppercase tracking-wider text-sm flex items-center gap-2 mb-4 ${s.text}`}>
         {icon} {title}
         <span className={`ml-auto px-3 py-1 rounded-xl shadow-sm text-slate-800 ${s.badge}`}>{safeItems.length}</span>

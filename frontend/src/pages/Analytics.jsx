@@ -623,7 +623,7 @@ const MetricCard = ({ icon, label, value, sub, tone = 'blue' }) => {
   const amount = String(value).replace(/[\s\u00a0\u202f]+/g, '\u00a0');
   const negative = /^[-−]/.test(amount);
   return (
-    <div className="vm-analytics-metric" data-tone={negative ? 'red' : tone}>
+    <div className="vm-analytics-metric" data-vm-enter="card" data-tone={negative ? 'red' : tone}>
       <div className="vm-analytics-metric-head">
         <p className="vm-analytics-label">{label}</p>
         <span className="vm-analytics-icon">{icon}</span>
@@ -687,7 +687,7 @@ const HeroStat = ({ label, value, good, danger }) => (
 
 const AnalyticsLoading = () => (
   <AppPage className="max-w-[1280px] pb-24">
-    <div className="flex min-h-[70vh] items-center justify-center">
+    <div data-vm-entry-pending className="flex min-h-[70vh] items-center justify-center">
       <div className="rounded-[34px] border border-slate-200 bg-white p-8 text-center shadow-xl shadow-slate-200/70">
         <Loader2 className="mx-auto mb-4 animate-spin text-blue-600" size={34} />
         <p className="text-sm font-black uppercase tracking-[0.18em] text-slate-900">Завантаження аналітики</p>

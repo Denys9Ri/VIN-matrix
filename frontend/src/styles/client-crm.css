@@ -1,0 +1,43 @@
+/* Respond to the CRM column, not the viewport: desktop profiles have a client
+   list beside them and can have another sidebar inside the profile itself. */
+.vm-crm-profile { container: crm-profile / inline-size; }
+
+.vm-crm-wrap, .vm-crm-line-description, .vm-crm-amount,
+.vm-crm-profile-info > div, .vm-crm-tab > span {
+  overflow-wrap: anywhere;
+}
+.vm-crm-amount { white-space: normal; }
+.vm-crm-info-pill svg, .vm-crm-quick-grid button svg { flex-shrink: 0; }
+.vm-crm-stat-grid, .vm-crm-quick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.vm-crm-tab:focus-visible, .vm-crm-tabpanel:focus-visible {
+  outline: 2px solid #187dac;
+  outline-offset: -2px;
+}
+html[data-vm-theme="dark"] :is(.vm-crm-tab, .vm-crm-tabpanel):focus-visible { outline-color: #8bdaff; }
+
+@container crm-profile (max-width: 350px) {
+  .vm-crm-stat-grid > div { padding-inline: .75rem; }
+  .vm-crm-stat-grid .vm-crm-amount { font-size: 1rem; }
+  .vm-crm-quick-grid button { padding-inline: .375rem; gap: .25rem; }
+}
+@container crm-profile (min-width: 620px) {
+  .vm-crm-stat-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .vm-crm-quick-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@media (min-width: 768px) {
+  .vm-crm-profile-info { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+}
+
+.vm-crm-line, .vm-crm-line-values { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+.vm-crm-line-values > * { min-width: 0; }
+
+@media (min-width: 1280px) {
+  /* A metadata group that cannot give both description and figures room
+     wraps below the entire description. */
+  .vm-crm-line { display: flex; flex-wrap: wrap; align-items: center; }
+  .vm-crm-line-description { flex: 999 1 15rem; }
+  .vm-crm-line-values {
+    flex: 1 1 14.25rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.25rem), 1fr));
+  }
+}

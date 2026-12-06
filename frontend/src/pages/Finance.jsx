@@ -112,7 +112,7 @@ function StatCard({ icon, label, value, subtitle, tone = 'slate' }) {
       <div className="relative">
         <div className="mb-5 flex h-10 w-10 items-center justify-center rounded-2xl bg-white/10">{icon}</div>
         <p className="text-[10px] font-black uppercase tracking-[0.14em] text-white/75">{label}</p>
-        <p className="mt-2 text-2xl font-black md:text-3xl">{value}</p>
+        <p className="mt-2 text-2xl font-black tabular-nums [overflow-wrap:anywhere] md:text-3xl">{value}</p>
         {subtitle && <p className="mt-2 text-[11px] font-bold text-white/75">{subtitle}</p>}
       </div>
     </div>
@@ -244,17 +244,22 @@ function Finance() {
         </div>
 
         <div className="border-t border-slate-100 p-3 md:p-4">
-          <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-            <div className="flex overflow-x-auto rounded-2xl border border-slate-200 bg-slate-100 p-1.5">
-              {PERIODS.map(([key, label]) => <button type="button" key={key} onClick={() => setPeriod(key)} className={`min-h-[40px] whitespace-nowrap rounded-xl px-3 py-2 text-[10px] font-black uppercase ${period === key ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}>{label}</button>)}
+          <div className="flex flex-col gap-3 xl:flex-row xl:flex-wrap xl:items-start xl:justify-between">
+            <div role="group" aria-label="Період фінансів" className="flex flex-wrap gap-1 rounded-2xl border border-slate-200 bg-slate-100 p-1.5">
+              {PERIODS.map(([key, label]) => <button type="button" key={key} aria-pressed={period === key} onClick={() => setPeriod(key)} className={`min-h-11 max-w-full whitespace-nowrap rounded-xl px-3 py-2 text-[10px] font-black uppercase ${period === key ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}>{label}</button>)}
             </div>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              {period === 'custom' && <><input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} className={inputClass} /><input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className={inputClass} /></>}
-              <select value={entityFilter} onChange={(event) => setEntityFilter(event.target.value)} className={`${inputClass} sm:min-w-[260px]`}>
-                <option value="all">Всі ФОП / ТОВ</option>
-                {entities.filter((item) => item.is_active).map((item) => <option key={item.id} value={item.id}>{item.entity_type_label} · {item.name}</option>)}
-              </select>
-              <button type="button" onClick={load} className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"><RefreshCw size={17} className={loading ? 'animate-spin' : ''} /></button>
+            <div className="flex min-w-0 flex-wrap gap-2">
+              {period === 'custom' && <div className="grid min-w-0 flex-[1_1_18rem] grid-cols-1 gap-2 min-[360px]:grid-cols-2">
+                <input type="date" aria-label="Початок періоду" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} className={`${inputClass} min-w-0`} />
+                <input type="date" aria-label="Кінець періоду" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className={`${inputClass} min-w-0`} />
+              </div>}
+              <div className="flex min-w-0 flex-[1_1_14rem] gap-2">
+                <select value={entityFilter} onChange={(event) => setEntityFilter(event.target.value)} className={`${inputClass} min-w-0 sm:min-w-[210px]`}>
+                  <option value="all">Всі ФОП / ТОВ</option>
+                  {entities.filter((item) => item.is_active).map((item) => <option key={item.id} value={item.id}>{item.entity_type_label} · {item.name}</option>)}
+                </select>
+                <button type="button" aria-label="Оновити фінанси" onClick={load} className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"><RefreshCw size={17} className={loading ? 'animate-spin' : ''} /></button>
+              </div>
             </div>
           </div>
         </div>
@@ -282,7 +287,7 @@ function Finance() {
                 <div className="flex items-start justify-between gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white text-blue-600 shadow-sm">{account.account_type === 'cash' ? <Banknote size={18} /> : <Landmark size={18} />}</div>{account.is_primary && <span className="rounded-full bg-emerald-100 px-2 py-1 text-[9px] font-black uppercase text-emerald-700">Основний</span>}</div>
                 <p className="mt-4 text-sm font-black text-slate-950">{account.name}</p>
                 <p className="mt-1 text-[10px] font-bold text-slate-400">{account.account_type_label}</p>
-                <p className="mt-4 text-2xl font-black text-slate-950">{money(account.balance)}</p>
+                <p className="mt-4 text-2xl font-black tabular-nums text-slate-950 [overflow-wrap:anywhere]">{money(account.balance)}</p>
                 <div className="mt-3"><EntityBadge name={account.legal_entity_name} /></div>
               </div>
             )) : <div className="col-span-full rounded-3xl border border-dashed border-slate-300 p-8 text-center text-sm font-bold text-slate-400">Рахунків ще немає.</div>}
@@ -317,7 +322,7 @@ function Finance() {
                 <div className={`flex h-11 w-11 items-center justify-center rounded-2xl ${isIncome ? 'bg-emerald-50 text-emerald-600' : isTransfer ? 'bg-blue-50 text-blue-600' : 'bg-rose-50 text-rose-600'}`}>{isIncome ? <ArrowDownLeft size={18} /> : isTransfer ? <ArrowRightLeft size={18} /> : <ArrowUpRight size={18} />}</div>
                 <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="truncate text-sm font-black text-slate-950">{item.title}</p>{item.virtual_allocation && <span className="rounded-full bg-amber-100 px-2 py-1 text-[9px] font-black uppercase text-amber-700">Авто</span>}</div><p className="mt-1 text-[11px] font-semibold text-slate-500">{item.category_label}{item.counterparty ? ` · ${item.counterparty}` : ''}{item.visit_id ? ` · Замовлення №${item.visit_id}` : ''}</p><p className="mt-1 text-[10px] font-semibold text-slate-400">{item.occurred_at ? new Date(item.occurred_at).toLocaleString('uk-UA') : ''}{item.payment_method_label ? ` · ${item.payment_method_label}` : ''}</p></div>
                 <div><EntityBadge name={item.legal_entity_name} /><p className="mt-2 text-[11px] font-bold text-slate-500">{item.account_name}{isTransfer && item.target_account_name ? ` → ${item.target_account_name}` : ''}</p></div>
-                <div className="flex items-center justify-between gap-3 md:justify-end"><p className={`whitespace-nowrap text-lg font-black ${isIncome ? 'text-emerald-600' : isTransfer ? 'text-blue-600' : 'text-rose-600'}`}>{isIncome ? '+' : isTransfer ? '↔' : '−'} {money(item.amount)}</p>{item.editable && <button type="button" title="Коригувати" onClick={() => item.source_type === 'manual_transaction' ? openManualTransaction(item) : setAllocationTarget(item)} className="flex h-10 w-10 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:text-blue-600"><Pencil size={15} /></button>}</div>
+                <div className="flex items-center justify-between gap-3 md:justify-end"><p className={`min-w-0 text-lg font-black tabular-nums [overflow-wrap:anywhere] ${isIncome ? 'text-emerald-600' : isTransfer ? 'text-blue-600' : 'text-rose-600'}`}>{isIncome ? '+' : isTransfer ? '↔' : '−'} {money(item.amount)}</p>{item.editable && <button type="button" title="Коригувати" onClick={() => item.source_type === 'manual_transaction' ? openManualTransaction(item) : setAllocationTarget(item)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:text-blue-600"><Pencil size={15} /></button>}</div>
               </div>
             );
           }) : <div className="p-10 text-center text-sm font-bold text-slate-400">Операцій за цим фільтром немає.</div>}

@@ -1,3 +1,4 @@
+import { visitScheduleLabel } from '../../utils/visitSchedule.js';
 import React from 'react';
 import { Clock, Package, Truck, Phone, Car } from 'lucide-react';
 
@@ -30,9 +31,7 @@ const VisitCard = ({ visit, onClick, isStore }) => {
     return status;
   };
 
-  const timeString = visit.scheduled_datetime
-    ? new Date(visit.scheduled_datetime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    : new Date(visit.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const timeString = visitScheduleLabel(visit, true);
 
   return (
     <div data-visit-id={visit.id} onClick={onClick} className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm cursor-pointer hover:border-blue-300 hover:shadow-md transition-all group">

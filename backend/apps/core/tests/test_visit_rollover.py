@@ -112,6 +112,36 @@ class VisitRolloverTests(TestCase):
         self.assertEqual(timezone.localtime(unscheduled.scheduled_datetime).time(), time(10, 20))
 
     @patch('apps.core.safe_crm_views.timezone.localdate', return_value=TODAY)
+    def test_unscheduled_visit_without_rollover_stays_on_kyiv_creation_day_after_update(self, _localdate):
+        visit = self.create_visit(status='PENDING', when=None, plate='AA0030AA')
+        # At 00:20 Kyiv this record still belongs to the preceding UTC day.
+        Visit.objects.filter(pk=visit.pk).update(created_at=scheduled(2026, 4, 11, 0, 20))
+
+        def board_ids(day):
+            response = self.client.get(f'/api/visits/?date={day}')
+            self.assertEqual(response.status_code, 200)
+            return {item['id'] for item in response.data}
+
+        self.assertEqual(board_ids('2026-04-11'), {visit.id})
+        self.assertEqual(board_ids('2026-04-10'), set())
+
+        update = self.client.patch(f'/api/visits/{visit.id}/', {'status': 'DONE'}, format='json')
+        self.assertEqual(update.status_code, 200)
+        direct_link = self.client.get(f'/api/visits/{visit.id}/')
+        self.assertEqual(direct_link.status_code, 200)
+        self.assertIsNone(direct_link.data['scheduled_datetime'])
+        self.assertEqual(board_ids('2026-04-11'), {visit.id})
+        self.assertEqual(board_ids(TODAY.isoformat()), set())
+
+        rescheduled = scheduled(2026, 4, 15, 11, 45)
+        update = self.client.patch(
+            f'/api/visits/{visit.id}/', {'scheduled_datetime': rescheduled.isoformat()}, format='json',
+        )
+        self.assertEqual(update.status_code, 200)
+        self.assertEqual(board_ids('2026-04-11'), set())
+        self.assertEqual(board_ids('2026-04-15'), {visit.id})
+
+    @patch('apps.core.safe_crm_views.timezone.localdate', return_value=TODAY)
     @patch('apps.core.visit_rollover.log_activity')
     def test_past_board_does_not_trigger_rollover(self, _log, _localdate):
         visit = self.create_visit(

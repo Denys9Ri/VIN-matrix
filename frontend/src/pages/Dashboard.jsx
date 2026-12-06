@@ -33,15 +33,16 @@ import {
 
 import api from '../api/axios';
 import AttentionCenter from '../components/notifications/AttentionCenter';
+import OnboardingChecklist from '../components/onboarding/OnboardingChecklist';
 
 const LAYOUT_STORAGE_KEY = 'vinMatrixDashboardLayout';
 const LEGACY_WIDGETS_KEY = 'vinMatrixDashboardWidgets';
 
 const DEFAULT_WIDGET_ORDER = [
+  'quickActions',
   'welcome',
   'businessKpis',
   'attentionCenter',
-  'quickActions',
   'financialPulse',
   'novaPostPulse',
   'stockPulse',
@@ -87,7 +88,7 @@ const WIDGET_META = {
   },
   quickActions: {
     label: 'Швидкі дії',
-    description: 'Нове замовлення, пошук, склад, експорт.',
+    description: 'Підбір деталей, склад і експорт.',
     icon: Plus,
   },
   financialPulse: {
@@ -503,39 +504,14 @@ const Dashboard = () => {
 
       case 'quickActions':
         return activeWidgets.quickActions ? (
-          <div className="col-span-1 md:col-span-2 bg-white rounded-3xl p-6 border border-slate-200 shadow-sm flex flex-col justify-center">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-xs font-black uppercase text-slate-400 tracking-widest">Швидкі дії</h3>
-              <span className="text-[10px] font-black uppercase text-slate-300">Старт роботи</span>
+          <section aria-labelledby="dashboard-quick-actions" className="col-span-full rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+            <h2 id="dashboard-quick-actions" className="mb-2 text-xs font-bold text-slate-600">Швидкі дії</h2>
+            <div className="grid grid-cols-3 gap-2">
+              <QuickAction icon={Package} title="Підбір деталі" tone="indigo" onClick={() => navigate('/search')} />
+              <QuickAction icon={Boxes} title="Склад" tone="emerald" onClick={() => navigate('/inventory')} />
+              <QuickAction icon={FileDown} title="Експорт" tone="slate" onClick={() => navigate('/data')} />
             </div>
-
-            <div className="grid grid-cols-2 gap-3 md:gap-4">
-              <QuickAction
-                icon={Plus}
-                title={isStore ? 'Нове замовлення' : 'Новий запис'}
-                tone="blue"
-                onClick={() => navigate('/visits')}
-              />
-              <QuickAction
-                icon={Package}
-                title="Підбір деталі"
-                tone="indigo"
-                onClick={() => navigate('/search')}
-              />
-              <QuickAction
-                icon={Boxes}
-                title="Склад"
-                tone="emerald"
-                onClick={() => navigate('/inventory')}
-              />
-              <QuickAction
-                icon={FileDown}
-                title="Експорт"
-                tone="slate"
-                onClick={() => navigate('/data')}
-              />
-            </div>
-          </div>
+          </section>
         ) : null;
 
       case 'financialPulse':
@@ -884,7 +860,7 @@ const Dashboard = () => {
 
   return (
     <div className="max-w-[1600px] mx-auto p-3 md:p-8 min-h-screen flex flex-col w-full overflow-x-hidden pb-24">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 mt-4 md:mt-0">
+      <header className="mb-4 mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 md:mt-0 md:items-center">
         <div>
           <h1 className="text-2xl md:text-3xl font-black uppercase italic text-slate-800 flex items-center gap-2">
             <LayoutGrid className="text-blue-600" />
@@ -895,8 +871,10 @@ const Dashboard = () => {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2 md:col-start-3 md:row-start-1">
           <button
+            type="button"
+            aria-label="Оновити панель"
             onClick={loadSummary}
             className="bg-white border border-slate-200 text-slate-600 hover:text-blue-600 hover:border-blue-300 p-2 md:px-4 md:py-2.5 rounded-xl font-black uppercase text-[10px] md:text-xs flex items-center gap-2 transition-all shadow-sm"
           >
@@ -905,6 +883,8 @@ const Dashboard = () => {
           </button>
 
           <button
+            type="button"
+            aria-label="Налаштувати віджети"
             onClick={() => setIsConfigModalOpen(true)}
             className="bg-white border border-slate-200 text-slate-600 hover:text-blue-600 hover:border-blue-300 p-2 md:px-4 md:py-2.5 rounded-xl font-black uppercase text-[10px] md:text-xs flex items-center gap-2 transition-all shadow-sm"
           >
@@ -912,23 +892,17 @@ const Dashboard = () => {
             <span className="hidden sm:inline">Налаштувати віджети</span>
           </button>
         </div>
-      </div>
+        <button
+          type="button"
+          onClick={() => navigate('/visits', { state: { openCreate: true } })}
+          className="col-span-2 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-blue-600 px-5 py-3 text-sm font-black text-white shadow-sm transition hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 md:col-span-1 md:col-start-2 md:row-start-1"
+        >
+          <Plus size={19} aria-hidden="true" className="shrink-0" />
+          {isStore ? 'Нове замовлення' : 'Новий запис'}
+        </button>
+      </header>
 
-
-      <div className="mb-6 rounded-3xl border border-blue-100 bg-gradient-to-r from-blue-50 to-indigo-50 p-5 shadow-sm">
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-[0.25em] text-blue-500">Швидкий старт</p>
-            <h2 className="mt-1 text-lg font-black text-slate-800">Почніть з демо-даних, складу та першого візиту</h2>
-            <p className="mt-1 text-sm font-bold text-slate-500">Перевірте налаштування компанії, додайте товари на склад і створіть візит або замовлення.</p>
-          </div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 md:min-w-[520px]">
-            <button onClick={() => navigate('/settings')} className="rounded-2xl bg-white px-4 py-3 text-xs font-black uppercase text-blue-700 shadow-sm transition hover:-translate-y-0.5">1. Компанія</button>
-            <button onClick={() => navigate('/inventory')} className="rounded-2xl bg-white px-4 py-3 text-xs font-black uppercase text-indigo-700 shadow-sm transition hover:-translate-y-0.5">2. Склад</button>
-            <button onClick={() => navigate('/visits')} className="rounded-2xl bg-blue-600 px-4 py-3 text-xs font-black uppercase text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-blue-700">3. Перший візит</button>
-          </div>
-        </div>
-      </div>
+      <OnboardingChecklist />
 
       {visibleWidgets.length === 0 ? (
         <div className="bg-white border border-slate-200 rounded-3xl p-8 text-center shadow-sm">
@@ -1097,11 +1071,9 @@ const QuickAction = ({ icon: Icon, title, tone = 'blue', onClick }) => {
   };
 
   return (
-    <button onClick={onClick} className={`bg-slate-50 border border-slate-100 text-slate-700 p-4 rounded-2xl flex flex-col items-center justify-center gap-3 transition-all group ${hoverColors[tone] || hoverColors.blue}`}>
-      <div className="bg-white p-3 rounded-xl shadow-sm group-hover:scale-110 transition-transform">
-        <Icon size={24} className={iconColors[tone] || iconColors.blue} />
-      </div>
-      <span className="font-bold text-xs md:text-sm uppercase text-center">{title}</span>
+    <button type="button" onClick={onClick} className={`min-h-[44px] min-w-0 justify-center rounded-xl border border-slate-100 bg-slate-50 px-1.5 py-2 text-slate-700 transition-colors flex flex-col items-center gap-1 sm:flex-row sm:gap-2 ${hoverColors[tone] || hoverColors.blue}`}>
+      <Icon size={17} className={`shrink-0 ${iconColors[tone] || iconColors.blue}`} aria-hidden="true" />
+      <span className="text-center text-xs font-bold leading-tight sm:text-sm">{title}</span>
     </button>
   );
 };

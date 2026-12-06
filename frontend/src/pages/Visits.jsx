@@ -1,3 +1,4 @@
+import { getPartsVisitId, visitPartsSearchUrl } from '../utils/visitPartsSearch';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import {
@@ -30,6 +31,7 @@ import {
   X,
 } from 'lucide-react';
 import VisitCard from '../components/visits/VisitCard';
+import useDashboardCreate from '../components/dashboard/useDashboardCreate';
 import VehicleFuelCombobox from '../components/visits/VehicleFuelCombobox';
 import VehicleMakeCombobox from '../components/visits/VehicleMakeCombobox';
 import VehicleModelCombobox from '../components/visits/VehicleModelCombobox';
@@ -37,12 +39,14 @@ import { vehicleModelAfterMakeChange } from '../utils/vehicleModelCatalog';
 import VisitWorkflowPanel from '../components/crm/VisitWorkflowPanel';
 import VisitRecommendationsPanel from '../components/crm/VisitRecommendationsPanel';
 import { buildRecommendationVisitPayload } from '../utils/recommendationVisit';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AppPage, PageHeader, Tabs, useToast } from '../components/ui';
 import { searchServiceCatalog } from '../utils/serviceCatalogSearch';
+import { kyivBoardDay, visitBoardDay, visitScheduleLabel } from '../utils/visitSchedule.js';
 import { visitDateTimeDisplay } from '../utils/visitDateTimeDisplay.js';
 import api from '../api/axios';
 import { visitStockLine, visitStockWriteOffReady } from '../utils/visitStockWriteOff.js';
+import { applyVisitPaymentUpdate, createVisitPaymentReadTracker, VISIT_PAYMENT_UPDATED } from '../utils/visitPaymentUpdate';
 
 const API_BASE = 'http://c7flj95csavoasntnnxolemw.95.217.211.207.sslip.io';
 const emptyCarData = { brand: '', model: '', year: '', engine: '', fuel: '', mileage: '', engine_volume: '', engine_power: '', engine_code: '', engine_review_status: 'manual' };
@@ -64,8 +68,8 @@ const humanDate = (value) => {
   return Number.isNaN(d.getTime()) ? 'Усі дати' : d.toLocaleDateString('uk-UA', { weekday: 'short', day: '2-digit', month: 'long' });
 };
 const timeParts = (raw) => {
-  const d = raw ? new Date(raw) : new Date();
-  if (Number.isNaN(d.getTime())) return { date: dateISO(), time: '' };
+  const d = raw ? new Date(raw) : null;
+  if (!d || Number.isNaN(d.getTime())) return { date: '', time: '' };
   return { date: dateISO(d), time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` };
 };
 const cleanNumber = (value, fallback = 0) => {
@@ -163,13 +167,6 @@ const mergeScanInto = (base = {}, scan = {}) => {
   };
 };
 
-const visitDate = (visit) => {
-  const raw = visit?.scheduled_datetime || visit?.updated_at || visit?.created_at;
-  if (!raw) return 'Без дати';
-  const d = new Date(raw);
-  return Number.isNaN(d.getTime()) ? 'Без дати' : d.toLocaleString('uk-UA', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-};
-
 const supplierBadge = (part = {}) => {
   const key = part.supplier_color || '';
   const supplier = String(part.supplier || '').toUpperCase();
@@ -265,10 +262,14 @@ export default function Visits() {
   const [stoVisitStatuses, setStoVisitStatuses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [filterDate, setFilterDate] = useState(dateISO());
+  const routeDate = searchParams.get('date') || '';
+  const linkedBoardDay = searchParams.get('visit_id') && /^\d{4}-\d{2}-\d{2}$/.test(routeDate) ? routeDate : null;
+  const [filterDate, setFilterDate] = useState(() => linkedBoardDay || kyivBoardDay());
   const [selectedVisit, setSelectedVisit] = useState(null);
+  const [paymentReads] = useState(createVisitPaymentReadTracker);
   const [visitTab, setVisitTab] = useState('overview');
   const [isCreatingVisit, setIsCreatingVisit] = useState(false);
+  useDashboardCreate(() => setIsCreatingVisit(true));
   const [newVisitData, setNewVisitData] = useState({ plate: '', vin_code: '', client: '', phone: '', date: dateISO(), time: '', work_post: '', responsible_mechanic: '', delivery_type: 'pickup', delivery_data: '', payment_status: 'unpaid', prepayment_amount: '', ...emptyCarData });
   const [scanDraft, setScanDraft] = useState(null);
   const [passportScanDraft, setPassportScanDraft] = useState(null);
@@ -293,6 +294,42 @@ export default function Visits() {
   const token = localStorage.getItem('access_token');
   const headers = { Authorization: `Bearer ${token}` };
   const isStore = settings.company?.business_type === 'store';
+  const partsVisitId = getPartsVisitId(searchParams.get('partsVisit'));
+  const requestedVisitId = partsVisitId || getPartsVisitId(
+    searchParams.get('visit_id') || location.state?.open_visit_id ||
+    location.state?.visit_id || location.state?.visitId,
+  );
+  const requestedTab = partsVisitId || searchParams.get('tab') === 'parts' ? 'parts' : 'overview';
+
+  // Open the authorized visit itself; a future visit need not already be on the
+  // current board, and a route transition must not depend on a synthetic click.
+  useEffect(() => {
+    if (!requestedVisitId) return;
+    let active = true;
+    const paymentRead = paymentReads.start();
+    api.get(`/api/visits/${requestedVisitId}/`)
+      .then(({ data }) => {
+        if (!active) return;
+        if (getPartsVisitId(data?.id) !== requestedVisitId) throw new Error('Visit mismatch');
+        const correctDay = visitBoardDay(data);
+        if (correctDay) {
+          setFilterDate(correctDay);
+          setSearchQuery('');
+        }
+        if (!partsVisitId && correctDay && linkedBoardDay !== correctDay) {
+          const nextParams = new URLSearchParams(location.search);
+          nextParams.set('visit_id', requestedVisitId);
+          nextParams.set('date', correctDay);
+          navigate(`/visits?${nextParams}`, { replace: true, state: location.state });
+          return;
+        }
+        setSelectedVisit(paymentRead.apply(data));
+        setVisitTab(requestedTab);
+      })
+      .catch(() => { if (active) uiToast.error('Візит недоступний або його видалено.'); })
+      .finally(paymentRead.finish);
+    return () => { active = false; paymentRead.finish(); };
+  }, [requestedVisitId, requestedTab, partsVisitId, linkedBoardDay, location.key, token, paymentReads]);
 
 
   const fetchStoVisitStatuses = async () => {
@@ -306,6 +343,7 @@ export default function Visits() {
   };
 
   const fetchData = async () => {
+    const paymentRead = paymentReads.start();
     try {
       const params = new URLSearchParams();
       if (searchQuery) params.append('search', searchQuery);
@@ -317,7 +355,7 @@ export default function Visits() {
         axios.get(`${API_BASE}/api/work-posts/`, { headers }).catch(() => ({ data: [] })),
         axios.get(`${API_BASE}/api/mechanics/`, { headers }).catch(() => ({ data: [] })),
       ]);
-      setVisits(listOf(visitsRes.data));
+      setVisits(listOf(visitsRes.data).map(paymentRead.apply));
       setSettings(settingsRes.data || { role: 'owner', permissions: {}, company: {} });
       setCatalogServices(listOf(servicesRes.data));
       setWorkPosts(listOf(workPostsRes.data));
@@ -326,12 +364,29 @@ export default function Visits() {
     } catch (e) {
       if (e.response?.status === 401) navigate('/login');
     } finally {
+      paymentRead.finish();
       setLoading(false);
     }
   };
 
+  useEffect(() => {
+    if (linkedBoardDay) {
+      setFilterDate(linkedBoardDay);
+      setSearchQuery('');
+    }
+  }, [linkedBoardDay, location.search]);
   useEffect(() => { const t = setTimeout(fetchData, 300); return () => clearTimeout(t); }, [searchQuery, filterDate]);
   useEffect(() => { fetchStoVisitStatuses(); }, []);
+  useEffect(() => {
+    const applyPayment = ({ detail }) => {
+      paymentReads.record(detail);
+      setSelectedVisit((current) => applyVisitPaymentUpdate(current, detail));
+      setVisits((current) => current.map((visit) => applyVisitPaymentUpdate(visit, detail)));
+    };
+    window.addEventListener(VISIT_PAYMENT_UPDATED, applyPayment);
+    return () => window.removeEventListener(VISIT_PAYMENT_UPDATED, applyPayment);
+  }, [paymentReads]);
+
   useEffect(() => {
     const data = location.state?.scannedData || location.state?.repeatVisitData;
     if (data) {
@@ -344,7 +399,7 @@ export default function Visits() {
   }, [location.state]);
   useEffect(() => {
     if (selectedVisit) {
-      setVisitTab('overview');
+      setVisitTab(requestedVisitId === getPartsVisitId(selectedVisit.id) ? requestedTab : 'overview');
       setEditComment(selectedVisit.comment || '');
       setEditCarData(readCarData(selectedVisit));
       setPassportScanDraft(null);
@@ -490,7 +545,21 @@ export default function Visits() {
 
   const patchVisit = async (field, value) => { await axios.patch(`${API_BASE}/api/visits/${selectedVisit.id}/`, { [field]: value }, { headers }); setSelectedVisit((p) => ({ ...p, [field]: value })); fetchData(); };
   const saveCarData = async () => { await patchVisit('delivery_data', JSON.stringify({ ...emptyCarData, ...editCarData, engine_volume: editCarData.engine_volume || editCarData.engine || '' })); };
-  const refreshSelected = async () => { if (!selectedVisit?.id) return; const res = await axios.get(`${API_BASE}/api/visits/${selectedVisit.id}/`, { headers }); setSelectedVisit(res.data); fetchData(); fetchRecommendations(res.data); fetchWorkflowInfo(res.data); };
+  const refreshSelected = async () => {
+    if (!selectedVisit?.id) return;
+    const id = selectedVisit.id;
+    const paymentRead = paymentReads.start();
+    try {
+      const res = await axios.get(`${API_BASE}/api/visits/${id}/`, { headers });
+      const updated = paymentRead.apply(res.data);
+      setSelectedVisit((current) => current?.id === id ? updated : current);
+      fetchData();
+      fetchRecommendations(updated);
+      fetchWorkflowInfo(updated);
+    } finally {
+      paymentRead.finish();
+    }
+  };
 
   const addService = async (e) => {
     e.preventDefault();
@@ -815,7 +884,7 @@ export default function Visits() {
 
       {toast && <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] bg-slate-900 text-white px-5 py-3 rounded-2xl text-sm font-black shadow-xl">{toast}</div>}
       {isCreatingVisit && <CreateVisitModal data={newVisitData} setData={setNewVisitData} onClose={() => { setIsCreatingVisit(false); setScanDraft(null); }} onSubmit={createVisit} onPlateBlur={handlePlateBlur} foundExisting={foundExisting} isScanning={isScanning} cameraRef={cameraInputRef} galleryRef={galleryInputRef} onScan={scanNewVisit} scanDraft={scanDraft} setScanDraft={setScanDraft} onAcceptScan={acceptNewScan} isStore={isStore} workPosts={workPosts} mechanics={mechanics} />}
-      {selectedVisit && <VisitModal visit={selectedVisit} setVisit={setSelectedVisit} tab={visitTab} setTab={setVisitTab} carData={editCarData} setCarData={setEditCarData} onSaveCar={saveCarData} scanRef={passportScanInputRef} onScan={scanExistingVisit} scanDraft={passportScanDraft} setScanDraft={setPassportScanDraft} onAcceptScan={acceptPassportScan} isScanning={isScanning} onPatch={patchVisit} onPrint={printPdf} onCancel={cancelVisit} catalogServices={catalogServices} selectedCatalogId={selectedCatalogId} setSelectedCatalogId={setSelectedCatalogId} showServiceForm={showServiceForm} setShowServiceForm={setShowServiceForm} newService={newService} setNewService={setNewService} onAddService={addService} onDeleteService={deleteService} onDeletePart={deletePart} onUpdatePartStatus={updatePartStatus} onUpdatePartAccount={updatePartAccount} onWriteOffPart={writeOffVisitPart} canManageStock={settings.permissions?.can_manage_inventory === true} editComment={editComment} setEditComment={setEditComment} showManualPartForm={showManualPartForm} setShowManualPartForm={setShowManualPartForm} manualPart={manualPart} setManualPart={setManualPart} onAddManualPart={addManualPart} recommendations={recommendations} showRecommendationForm={showRecommendationForm} setShowRecommendationForm={setShowRecommendationForm} newRecommendation={newRecommendation} setNewRecommendation={setNewRecommendation} onAddRecommendation={addRecommendation} onRecommendationDone={markRecommendationDone} onRecommendationPostpone={postponeRecommendation} onRecommendationUpdate={updateRecommendation} onRecommendationSchedule={scheduleRecommendationVisit} onRefreshRecommendations={fetchRecommendations} workflowInfo={workflowInfo} stoVisitStatuses={boardStatuses} stoStatusLabel={(key) => stoStatusLabel(boardStatuses, key)} onCopy={copyText} isStore={isStore} workPosts={workPosts} mechanics={mechanics} />}
+      {selectedVisit && <VisitModal visit={selectedVisit} setVisit={(value) => { setSelectedVisit(value); if (!value && partsVisitId) navigate('/visits', { replace: true }); }} tab={visitTab} setTab={setVisitTab} carData={editCarData} setCarData={setEditCarData} onSaveCar={saveCarData} scanRef={passportScanInputRef} onScan={scanExistingVisit} scanDraft={passportScanDraft} setScanDraft={setPassportScanDraft} onAcceptScan={acceptPassportScan} isScanning={isScanning} onPatch={patchVisit} onPrint={printPdf} onCancel={cancelVisit} catalogServices={catalogServices} selectedCatalogId={selectedCatalogId} setSelectedCatalogId={setSelectedCatalogId} showServiceForm={showServiceForm} setShowServiceForm={setShowServiceForm} newService={newService} setNewService={setNewService} onAddService={addService} onDeleteService={deleteService} onDeletePart={deletePart} onUpdatePartStatus={updatePartStatus} onUpdatePartAccount={updatePartAccount} onWriteOffPart={writeOffVisitPart} canManageStock={settings.permissions?.can_manage_inventory === true} editComment={editComment} setEditComment={setEditComment} showManualPartForm={showManualPartForm} setShowManualPartForm={setShowManualPartForm} manualPart={manualPart} setManualPart={setManualPart} onAddManualPart={addManualPart} recommendations={recommendations} showRecommendationForm={showRecommendationForm} setShowRecommendationForm={setShowRecommendationForm} newRecommendation={newRecommendation} setNewRecommendation={setNewRecommendation} onAddRecommendation={addRecommendation} onRecommendationDone={markRecommendationDone} onRecommendationPostpone={postponeRecommendation} onRecommendationUpdate={updateRecommendation} onRecommendationSchedule={scheduleRecommendationVisit} onRefreshRecommendations={fetchRecommendations} workflowInfo={workflowInfo} stoVisitStatuses={boardStatuses} stoStatusLabel={(key) => stoStatusLabel(boardStatuses, key)} onCopy={copyText} isStore={isStore} workPosts={workPosts} mechanics={mechanics} />}
       {confirmDialog && <ConfirmActionModal dialog={confirmDialog} onClose={() => setConfirmDialog(null)} />}
     </AppPage>
   );
@@ -992,18 +1061,25 @@ function VisitModal({ visit, setVisit, tab, setTab, carData, setCarData, onSaveC
   ];
   const activeTab = tabs.find(([key]) => key === tab) || tabs[0];
   const group = { client: visit.client, phone: visit.phone, plate: visit.plate, vin: visit.vin_code, car: `${carData.brand || ''} ${carData.model || ''}`.trim() || visit.plate };
+  const uiToast = useToast();
   const [rescheduleOpen, setRescheduleOpen] = useState(false);
   const [reschedule, setReschedule] = useState(timeParts(visit.scheduled_datetime));
   const activeRecommendationCount = listOf(recommendations).filter((item) => item.status !== 'done' && item.status !== 'cancelled').length;
 
   const revenue = totalOf(visit);
-  const paid = Number(visit.paid_amount || visit.prepayment_amount || 0);
-  const debt = Number(visit.debt_amount || Math.max(revenue - paid, 0));
+  const paid = Number(visit.paid_amount ?? visit.prepayment_amount ?? 0);
+  const debt = Number(visit.debt_amount ?? Math.max(revenue - paid, 0));
 
   const saveReschedule = async () => {
     if (!reschedule.date || !reschedule.time) return;
-    await onPatch('scheduled_datetime', new Date(`${reschedule.date}T${reschedule.time}`).toISOString());
-    setRescheduleOpen(false);
+    const next = new Date(`${reschedule.date}T${reschedule.time}`);
+    if (Number.isNaN(next.getTime())) return;
+    try {
+      await onPatch('scheduled_datetime', next.toISOString());
+      setRescheduleOpen(false);
+    } catch {
+      uiToast.error('Не вдалося зберегти час запису. Спробуйте ще раз.');
+    }
   };
 
   const changeTab = (key) => {
@@ -1022,7 +1098,7 @@ function VisitModal({ visit, setVisit, tab, setTab, carData, setCarData, onSaveC
     if (tab === 'acceptance') return <VisitWorkflowPanel selectedGroup={group} lastVisit={visit} initialActive="acceptance" standalone/>;
     if (tab === 'diagnostic') return <VisitWorkflowPanel selectedGroup={group} lastVisit={visit} initialActive="diagnostic" standalone onDiagnosticSaved={() => onRefreshRecommendations?.(visit)}/>;
     if (tab === 'works') return <Works visit={visit} catalogServices={catalogServices} selectedCatalogId={selectedCatalogId} setSelectedCatalogId={setSelectedCatalogId} showServiceForm={showServiceForm} setShowServiceForm={setShowServiceForm} newService={newService} setNewService={setNewService} onAddService={onAddService} onDeleteService={onDeleteService} mechanics={mechanics} isStore={isStore}/>;
-    if (tab === 'parts') return <Parts visit={visit} showForm={showManualPartForm} setShowForm={setShowManualPartForm} form={manualPart} setForm={setManualPart} onSubmit={onAddManualPart} onDelete={onDeletePart} onStatus={onUpdatePartStatus} onAccount={onUpdatePartAccount} stockActions={stockActions}/>;
+    if (tab === 'parts') return <Parts visit={visit} showForm={showManualPartForm} setShowForm={setShowManualPartForm} form={manualPart} setForm={setManualPart} onSubmit={onAddManualPart} onDelete={onDeletePart} onStatus={onUpdatePartStatus} onAccount={onUpdatePartAccount} stockActions={stockActions} searchUrl={!isStore ? visitPartsSearchUrl(visit.id) : ''}/>;
     if (tab === 'recommendations') return <VisitRecommendationsPanel recommendations={recommendations} showCreateForm={showRecommendationForm} setShowCreateForm={setShowRecommendationForm} createForm={newRecommendation} setCreateForm={setNewRecommendation} onCreate={onAddRecommendation} onDone={onRecommendationDone} onPostpone={onRecommendationPostpone} onUpdate={onRecommendationUpdate} onSchedule={onRecommendationSchedule}/>;
     return <Summary visit={visit} recommendations={recommendations} workflowInfo={workflowInfo} editComment={editComment} setEditComment={setEditComment} onSave={() => onPatch('comment', editComment)} mechanics={mechanics} isStore={isStore} stockActions={stockActions} />;
   };
@@ -1098,18 +1174,18 @@ function VisitModal({ visit, setVisit, tab, setTab, carData, setCarData, onSaveC
                       <p className="text-[10px] font-black uppercase text-blue-500 tracking-widest">Запис / час візиту</p>
                       <p className="text-sm font-black text-slate-950 mt-1 flex items-center gap-2 min-w-0">
                         <Clock size={15} className="text-blue-600 shrink-0"/>
-                        <span className="truncate">{visitDate(visit)}</span>
+                        <span className="truncate">{visitScheduleLabel(visit)}</span>
                       </p>
                     </div>
-                    <button type="button" onClick={() => setRescheduleOpen(!rescheduleOpen)} className="min-h-[38px] rounded-xl border border-blue-100 bg-white px-4 py-2 text-[10px] font-black uppercase text-blue-700 hover:border-blue-300 hover:bg-blue-50 transition whitespace-nowrap shrink-0">
-                      {rescheduleOpen ? 'Сховати зміну' : 'Змінити запис'}
+                    <button type="button" onClick={() => { if (!rescheduleOpen) setReschedule(timeParts(visit.scheduled_datetime)); setRescheduleOpen(!rescheduleOpen); }} className="min-h-[38px] rounded-xl border border-blue-100 bg-white px-4 py-2 text-[10px] font-black uppercase text-blue-700 hover:border-blue-300 hover:bg-blue-50 transition whitespace-nowrap shrink-0">
+                      {rescheduleOpen ? 'Сховати зміну' : visit.scheduled_datetime ? 'Змінити запис' : 'Запланувати візит'}
                     </button>
                   </div>
                   {rescheduleOpen && (
                     <div className="vm-visit-date-time mt-3 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-3 items-end min-w-0">
-                      <LabeledInput label="Нова дата" type="date" value={reschedule.date} onChange={(v)=>setReschedule({...reschedule,date:v})}/>
-                      <LabeledInput label="Новий час" type="time" value={reschedule.time} onChange={(v)=>setReschedule({...reschedule,time:v})}/>
-                      <button type="button" onClick={saveReschedule} className="min-h-[43px] bg-blue-600 text-white rounded-xl px-4 py-3 text-xs font-black uppercase whitespace-nowrap shadow-sm shadow-blue-100 hover:bg-blue-700 transition">Зберегти</button>
+                      <LabeledInput label="Дата запису" type="date" value={reschedule.date} onChange={(v)=>setReschedule({...reschedule,date:v})}/>
+                      <LabeledInput label="Час запису" type="time" value={reschedule.time} onChange={(v)=>setReschedule({...reschedule,time:v})}/>
+                      <button type="button" onClick={saveReschedule} disabled={!reschedule.date || !reschedule.time} className="min-h-[43px] bg-blue-600 text-white rounded-xl px-4 py-3 text-xs font-black uppercase whitespace-nowrap shadow-sm shadow-blue-100 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition">Зберегти</button>
                     </div>
                   )}
                 </div>
@@ -1276,8 +1352,8 @@ function Overview({ visit, carData, workPosts = [], mechanics = [], isStore }) {
   const post = workPostLabel(visit.work_post_name || visit.work_post_label || visit.work_post, workPosts);
   const mechanic = mechanicLabel(visit.responsible_mechanic_name || visit.responsible_mechanic_label || visit.responsible_mechanic, mechanics);
   const payrollTotal = servicesPayrollTotal(visit);
-  const paid = Number(visit.paid_amount || visit.prepayment_amount || 0);
-  const debt = Number(visit.debt_amount || 0);
+  const paid = Number(visit.paid_amount ?? visit.prepayment_amount ?? 0);
+  const debt = Number(visit.debt_amount ?? 0);
 
   return (
     <div className="space-y-4">
@@ -1285,7 +1361,7 @@ function Overview({ visit, carData, workPosts = [], mechanics = [], isStore }) {
         <OverviewPanel title="Клієнт" icon={<Phone size={18}/>} tone="blue">
           <OverviewRow label="Імʼя" value={visit.client || '—'} />
           <OverviewRow label="Телефон" value={visit.phone || '—'} />
-          <OverviewRow label="Запис" value={visitDate(visit)} />
+          <OverviewRow label="Запис" value={visitScheduleLabel(visit)} />
         </OverviewPanel>
 
         <OverviewPanel title="Автомобіль" icon={<CarFront size={18}/>} tone="slate">
@@ -1581,11 +1657,16 @@ function Works({
     </div>
   );
 }
-function Parts({ visit, showForm, setShowForm, form, setForm, onSubmit, onDelete, onStatus, onAccount, stockActions }) {
+function Parts({ visit, showForm, setShowForm, form, setForm, onSubmit, onDelete, onStatus, onAccount, stockActions, searchUrl }) {
   const ps = partsOf(visit);
   const c = partCounts(visit);
   return (
     <div className="space-y-3">
+      {searchUrl && (
+        <Link to={searchUrl} className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 px-4 py-3 text-center text-sm font-black text-white hover:bg-blue-700 sm:w-auto">
+          <Search size={17} className="shrink-0" /> Знайти на складі або в постачальників
+        </Link>
+      )}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         <MiniStatus label="Очікується" value={c.WAITING} cls="text-amber-600 bg-amber-50 border-amber-100" />
         <MiniStatus label="В дорозі" value={c.IN_TRANSIT} cls="text-blue-600 bg-blue-50 border-blue-100" />

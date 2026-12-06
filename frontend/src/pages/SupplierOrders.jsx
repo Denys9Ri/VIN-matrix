@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { AlertTriangle, CalendarClock, CheckCircle2, ClipboardList, ExternalLink, Loader2, PackageCheck, Search, Truck, Users, XCircle } from 'lucide-react';
 import api from '../api/axios';
+import { visitBoardDay } from '../utils/visitSchedule.js';
 
 const tabs = [
   { key: 'supplier-orders', label: 'Замовлення постачальникам', icon: Truck, path: '/crm/supplier-orders' },
@@ -35,13 +36,6 @@ const dateText = (value) => {
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? 'Без дати' : d.toLocaleDateString('uk-UA', { day: '2-digit', month: 'short', year: 'numeric' });
 };
-const dateISO = (value) => {
-  if (!value) return '';
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '';
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
-
 const getSupplierStyle = (item) => {
   const key = item.supplier_color || '';
   if (supplierStyles[key]) return supplierStyles[key];
@@ -82,7 +76,7 @@ export default function SupplierOrders() {
         ...part,
         visit_id: visit.id,
         visit_date: visit.scheduled_datetime || visit.created_at,
-        visit_board_date: dateISO(visit.scheduled_datetime || visit.created_at || visit.updated_at),
+        visit_board_date: visitBoardDay(visit),
         plate: visit.plate,
         client: visit.client,
         phone: visit.phone,

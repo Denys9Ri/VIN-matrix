@@ -4,6 +4,7 @@ import LandingRoute, { DemoTour } from './pages/LandingFinalStyled';
 import api from './api/axios';
 import GoogleAnalytics from './components/analytics/GoogleAnalytics';
 import SupportModeBanner from './components/support/SupportModeBanner';
+import { getOnboardingRouteAction } from './components/onboarding/onboardingFlow';
 
 const MainLayout = lazy(() => import('./components/layout/MainLayout'));
 const DashboardOnboarding = lazy(() => import('./pages/DashboardOnboarding'));
@@ -52,9 +53,11 @@ const ProtectedRoute = ({ children }) => {
   const [accessAllowed, setAccessAllowed] = useState(true);
   const [role, setRole] = useState(null);
   const [billingStatus, setBillingStatus] = useState(null);
-  const [onboardingRequired, setOnboardingRequired] = useState(false);
+  const [onboardingCheck, setOnboardingCheck] = useState(null);
+  const navigationKey = location.key;
 
   useEffect(() => {
+    let active = true;
     const checkAccess = async () => {
       if (!token) { setChecking(false); return; }
       try {
@@ -62,6 +65,7 @@ const ProtectedRoute = ({ children }) => {
           api.get('/api/settings/'),
           api.get('/api/onboarding/'),
         ]);
+        if (!active) return;
         if (settingsRes.status === 'fulfilled') {
           const data = settingsRes.value.data || {};
           const billing = data.billing || {};
@@ -71,16 +75,18 @@ const ProtectedRoute = ({ children }) => {
         } else {
           setAccessAllowed(true);
         }
-        setOnboardingRequired(onboardingRes.status === 'fulfilled' && onboardingRes.value.data?.onboarding_required === true);
+        setOnboardingCheck({ token, navigationKey, required: onboardingRes.status === 'fulfilled' && onboardingRes.value.data?.onboarding_required === true });
       } catch {
+        if (!active) return;
         setAccessAllowed(true);
-        setOnboardingRequired(false);
+        setOnboardingCheck({ token, navigationKey, required: false });
       } finally {
-        setChecking(false);
+        if (active) setChecking(false);
       }
     };
     checkAccess();
-  }, [token, location.pathname]);
+    return () => { active = false; };
+  }, [token, navigationKey]);
 
   if (location.pathname === '/') return token ? <Navigate to="/app" replace /> : <LandingRoute />;
   if (!token) return <Navigate to="/login" replace />;
@@ -91,7 +97,11 @@ const ProtectedRoute = ({ children }) => {
   if (!supportMode && isBlockedClient && !isAllowedRoute) return <Navigate to="/billing" replace state={{ billingStatus }} />;
 
   const isOnboardingRoute = allowedDuringOnboarding.some((path) => location.pathname === path || location.pathname.startsWith(path + '/'));
-  if (!supportMode && onboardingRequired && !isOnboardingRoute) return <Navigate to="/onboarding" replace />;
+  const onboardingAction = getOnboardingRouteAction({
+    check: onboardingCheck, token, navigationKey, supportMode, isOnboardingRoute,
+  });
+  if (onboardingAction === 'wait') return <PageLoader />;
+  if (onboardingAction === 'redirect') return <Navigate to="/onboarding" replace />;
   return <><SupportModeBanner />{children}</>;
 };
 

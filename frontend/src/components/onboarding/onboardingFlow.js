@@ -10,7 +10,10 @@ export function getOnboardingFlow(data) {
   const checklist = data?.checklist || [];
   const state = data?.state || {};
   const done = (id) => checklist.some((item) => item.id === id && item.done);
-  const businessReady = done('business') && BUSINESS_TYPES.includes(data?.company?.business_type);
+  const configuredBusiness = BUSINESS_TYPES.includes(data?.company?.business_type) ? data.company.business_type : null;
+  const businessSelected = done('business') && Boolean(configuredBusiness);
+  const deferred = Boolean(data?.is_completed && state.setup_deferred);
+  const businessReady = businessSelected || (deferred && Boolean(configuredBusiness));
   const companyReady = done('company') && Boolean(data?.is_completed || state.profile_ready);
   const firstActionReady = done('first_action');
 
@@ -18,10 +21,11 @@ export function getOnboardingFlow(data) {
     businessReady,
     companyReady,
     firstActionReady,
-    selectedBusiness: businessReady ? data.company.business_type : null,
+    selectedBusiness: businessSelected ? configuredBusiness : null,
+    configuredBusiness,
     lastAvailableStep: !businessReady ? 1 : !companyReady ? 2 : ONBOARDING_TOTAL_STEPS,
     completed: {
-      business: businessReady,
+      business: businessSelected,
       profile: companyReady,
       documents: done('documents') || Boolean(state.documents_skipped),
       start: Boolean(data?.demo_seeded || state.demo_seeded || state.demo_decision_made),
@@ -29,6 +33,16 @@ export function getOnboardingFlow(data) {
       firstAction: firstActionReady || Boolean(state.first_action_skipped),
     },
   };
+}
+
+// Route elements can reuse a mounted guard across /onboarding → /app.
+// A positive result from the previous navigation must not send a just-completed
+// account back before the new request has checked server state.
+export function getOnboardingRouteAction({ check, token, navigationKey, supportMode, isOnboardingRoute }) {
+  if (supportMode || isOnboardingRoute) return 'allow';
+  if (!check || check.token !== token) return 'wait';
+  if (!check.required) return 'allow';
+  return check.navigationKey === navigationKey ? 'redirect' : 'wait';
 }
 
 export function resolveOnboardingStep(requested, flow) {

@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, BadgeCheck, Building2, Check, CheckCircle2, ClipboardList, FileText, ImagePlus, Loader2, Package, Rocket, ShieldCheck, Sparkles, Store, Truck, Wrench, X } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../api/axios';
+import { PublicThemeToggle } from '../components/theme/SiteTheme';
+import '../styles/onboarding-glass.css';
 import { BUSINESS_TYPES, getOnboardingFlow, normalizeOnboardingStep, ONBOARDING_TOTAL_STEPS, resolveOnboardingStep, submitOnboardingFirstAction } from '../components/onboarding/onboardingFlow';
 
 const STEPS = [
@@ -19,6 +21,7 @@ const DEFAULT_VISIT = { client: '', phone: '', plate: '' };
 export default function Onboarding() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const requestedStep = searchParams.get('step');
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
@@ -34,7 +37,7 @@ export default function Onboarding() {
 
   const flow = getOnboardingFlow(data);
   const savedStep = data?.is_completed ? 1 : data?.current_step || 1;
-  const step = resolveOnboardingStep(searchParams.get('step') || savedStep, flow);
+  const step = resolveOnboardingStep(requestedStep || savedStep, flow);
 
   const load = async () => {
     setLoading(true);
@@ -60,12 +63,16 @@ export default function Onboarding() {
   };
 
   useEffect(() => { load(); }, []);
-  const businessType = flow.selectedBusiness;
+  const businessType = flow.configuredBusiness;
+  const showWelcome = data?.onboarding_required && !requestedStep && Number(savedStep) === 1;
+  useEffect(() => {
+    if (data?.is_completed && !requestedStep) navigate('/app', { replace: true });
+  }, [data?.is_completed, requestedStep, navigate]);
   const checklist = data?.checklist || [];
 
   const setCurrentStep = (next) => {
     setSearchParams({ step: String(normalizeOnboardingStep(next)) });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo(0, 0);
   };
 
   const withAction = async (key, action) => {
@@ -96,9 +103,9 @@ export default function Onboarding() {
   });
 
   const chooseBusiness = async () => {
-    const type = businessChoice || businessType;
+    const type = businessChoice || flow.selectedBusiness;
     if (!BUSINESS_TYPES.includes(type)) return;
-    if (businessType === type) {
+    if (flow.selectedBusiness === type) {
       setCurrentStep(2);
       return;
     }
@@ -208,28 +215,63 @@ export default function Onboarding() {
 
   const deliveryReady = checklist.find((item) => item.id === 'delivery')?.done;
   const firstActionReady = flow.firstActionReady || firstActionState === 'saved';
+  const canDefer = Boolean(data?.company?.name && data?.company?.phone);
+  const deferSetup = async () => {
+    if (data?.is_completed) {
+      navigate('/app', { replace: true });
+      return;
+    }
+    if (!canDefer) {
+      setNotice({ type: 'error', text: 'Спочатку вкажіть назву компанії та телефон.' });
+      return;
+    }
+    const next = await save('defer', () => api.post('/api/onboarding/', { action: 'defer_setup' }));
+    if (next?.is_completed && !next.onboarding_required) navigate('/app', { replace: true });
+  };
 
-  if (loading) return <FullScreenLoader />;
-  if (!data) return <main className="mx-auto max-w-lg p-8">
+  if (loading || (data?.is_completed && !requestedStep)) return <FullScreenLoader />;
+  if (!data) return <main className="vm-onboarding min-h-screen p-8"><div className="mx-auto max-w-lg">
     {notice && <Notice notice={notice} onClose={() => setNotice(null)} />}
     <button className="rounded-2xl bg-blue-600 px-5 py-3 font-bold text-white" onClick={load}>Повторити завантаження</button>
-  </main>;
+  </div></main>;
+
+  if (showWelcome) return <Welcome
+    businessType={businessType}
+    busy={busy}
+    canDefer={canDefer}
+    notice={notice}
+    onClose={() => setNotice(null)}
+    onContinue={() => setCurrentStep(1)}
+    onDefer={deferSetup}
+  />;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="vm-onboarding min-h-screen">
       <div className="min-h-screen grid grid-cols-1 xl:grid-cols-[350px_minmax(0,1fr)]">
-        <aside className="bg-slate-950 text-white p-5 md:p-8 xl:p-10 xl:min-h-screen">
-          <div className="flex items-center gap-3"><div className="w-11 h-11 rounded-2xl bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-900/50"><Sparkles size={20}/></div><div><p className="font-black text-xl tracking-tight">VIN<span className="text-blue-400">-matrix</span></p><p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">Швидкий старт</p></div></div>
-          <div className="mt-9 rounded-[28px] border border-white/10 bg-white/[0.05] p-5"><p className="text-[10px] font-black uppercase tracking-widest text-blue-200">Поточний крок</p><div className="mt-3 flex items-end gap-2"><span className="text-4xl font-black">{step}</span><span className="pb-1 text-sm font-bold text-slate-400">з {STEPS.length}</span></div><div className="mt-4 h-2 rounded-full bg-white/10 overflow-hidden"><div className="h-full rounded-full bg-gradient-to-r from-blue-500 to-cyan-400 transition-all" style={{ width: `${(step / ONBOARDING_TOTAL_STEPS) * 100}%` }} /></div><p className="mt-3 text-xs font-semibold leading-relaxed text-slate-300">Налаштуйте основу один раз — далі система працюватиме під ваш СТО або магазин.</p></div>
-          <nav aria-label="Кроки налаштування" className="mt-8 grid grid-cols-2 gap-2 xl:grid-cols-1">{STEPS.map((item, index) => <StepButton key={item.id} item={item} index={index + 1} active={step === index + 1} done={flow.completed[item.id] || (item.id === 'firstAction' && firstActionReady)} disabled={Boolean(busy) || index + 1 > flow.lastAvailableStep} onClick={() => setCurrentStep(index + 1)} />)}</nav>
-          <p className="hidden xl:block mt-10 text-xs font-bold leading-relaxed text-slate-500">Обов’язкові лише тип бізнесу й дані компанії. Решту можна безпечно доробити пізніше.</p>
+        <aside className="vm-onboard-sidebar p-4 md:p-6 xl:p-8 xl:min-h-screen">
+          <OnboardingBrand />
+          <div className="vm-onboard-progress mt-5 xl:mt-8">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs font-black">Крок {step} з {ONBOARDING_TOTAL_STEPS}</span>
+              <span className="vm-onboard-muted text-xs font-bold">{STEPS[step - 1].short}</span>
+            </div>
+            <div aria-hidden="true" className="vm-onboard-progress-track mt-2 h-2 overflow-hidden rounded-full">
+              <div className="vm-onboard-progress-fill h-full rounded-full transition-all" style={{ width: `${(step / ONBOARDING_TOTAL_STEPS) * 100}%` }} />
+            </div>
+          </div>
+          <nav aria-label="Кроки налаштування" className="mt-4 grid grid-cols-3 gap-2 xl:mt-6 xl:grid-cols-1">{STEPS.map((item, index) => <StepButton key={item.id} item={item} index={index + 1} active={step === index + 1} done={flow.completed[item.id] || (item.id === 'firstAction' && firstActionReady)} disabled={Boolean(busy) || index + 1 > flow.lastAvailableStep} onClick={() => setCurrentStep(index + 1)} />)}</nav>
         </aside>
 
         <main className="min-w-0 p-3 md:p-8 xl:p-12">
           <div className="mx-auto max-w-5xl">
-            <div className="flex items-center justify-between gap-3 mb-6"><div className="text-xs font-black uppercase tracking-widest text-slate-400">Крок {step} з {STEPS.length}</div><button type="button" onClick={() => navigate('/login')} className="text-xs font-black uppercase text-slate-400 hover:text-slate-700">Вийти</button></div>
+            <div className="mb-5 flex flex-wrap items-center justify-end gap-3">
+              {(canDefer || data.is_completed) && <button type="button" disabled={Boolean(busy)} onClick={deferSetup} className="vm-onboard-secondary vm-onboard-secondary-compact">
+                {busy === 'defer' ? 'Зберігаємо…' : data.is_completed ? 'До робочого простору' : 'Доналаштую пізніше'}
+              </button>}
+              <PublicThemeToggle className="vm-onboard-theme" />
+            </div>
             {notice && <Notice notice={notice} onClose={() => setNotice(null)} />}
-            {step === 1 && <BusinessStep selected={businessChoice || businessType} busy={Boolean(busy)} onSelect={setBusinessChoice} onContinue={chooseBusiness} />}
+            {step === 1 && <BusinessStep selected={businessChoice || flow.selectedBusiness} busy={Boolean(busy)} onSelect={setBusinessChoice} onContinue={chooseBusiness} />}
             {step === 2 && <ProfileStep form={profileForm} setForm={setProfileForm} busy={busy === 'profile'} onSubmit={saveProfile} onBack={() => setCurrentStep(1)} />}
             {step === 3 && <DocumentsStep form={documents} setForm={setDocuments} busy={busy === 'documents'} onSubmit={saveDocuments} onSkip={() => skip('documents', 4)} onBack={() => setCurrentStep(2)} />}
             {step === 4 && <StartStep businessType={businessType} demoSeeded={Boolean(data?.demo_seeded)} busy={busy} onDemo={seedDemo} onRemoveDemo={removeDemo} onContinue={() => setCurrentStep(5)} onBack={() => setCurrentStep(3)} />}
@@ -242,15 +284,51 @@ export default function Onboarding() {
   );
 }
 
+function OnboardingBrand() {
+  return <div className="flex min-w-0 items-center gap-3">
+    <span className="vm-onboard-icon" aria-hidden="true"><Sparkles size={21} /></span>
+    <div><p className="text-xl font-black tracking-tight">VIN<span className="vm-onboard-accent">-matrix</span></p><p className="vm-onboard-muted text-xs font-bold">Швидкий старт</p></div>
+  </div>;
+}
+
+function Welcome({ businessType, busy, canDefer, notice, onClose, onContinue, onDefer }) {
+  const businessName = businessType === 'store' ? 'Магазин автозапчастин' : 'СТО';
+  return <div className="vm-onboarding vm-onboard-welcome">
+    <header className="vm-onboard-welcome-header flex items-center justify-between gap-3">
+      <OnboardingBrand />
+      <PublicThemeToggle className="vm-onboard-theme" />
+    </header>
+    <main className="vm-onboard-welcome-card" aria-labelledby="welcome-title">
+      <span className="vm-onboard-pill"><Sparkles size={16} aria-hidden="true" /> Ваш робочий простір готовий</span>
+      <h1 id="welcome-title">Вітаємо у <span className="whitespace-nowrap">VIN-matrix!</span></h1>
+      <p className="vm-onboard-muted">Налаштуйте систему під свій бізнес або одразу почніть роботу. Повернутися до налаштувань можна з головної сторінки.</p>
+      {notice && <Notice notice={notice} onClose={onClose} />}
+      <div className="vm-onboard-welcome-actions">
+        <button type="button" disabled={Boolean(busy)} className="vm-onboard-primary" onClick={onContinue}>
+          Заповнити й продовжити <ArrowRight size={18} aria-hidden="true" />
+        </button>
+        {canDefer && <button type="button" disabled={Boolean(busy)} className="vm-onboard-secondary" onClick={onDefer}>
+          {busy === 'defer' ? 'Зберігаємо…' : 'Пропустити налаштування'}
+        </button>}
+      </div>
+      {canDefer && <p className="vm-onboard-muted vm-onboard-skip-note">Якщо пропустите, відкриється робочий простір у режимі «{businessName}». Режим можна змінити пізніше.</p>}
+    </main>
+  </div>;
+}
+
 function StepButton({ item, index, active, done, disabled, onClick }) {
   const Icon = item.icon;
-  return <button type="button" disabled={disabled} aria-current={active ? 'step' : undefined} onClick={onClick} className={`rounded-2xl p-3 text-left transition border flex items-center gap-3 disabled:cursor-not-allowed disabled:opacity-50 ${active ? 'bg-blue-600 border-blue-500 shadow-lg shadow-blue-900/40' : 'bg-white/[0.03] border-white/5 hover:bg-white/[0.07]'}`}><div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${active ? 'bg-white/15' : done ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/5 text-slate-400'}`}>{done && !active ? <Check size={16}/> : <Icon size={17}/>}</div><div className="min-w-0"><p className="text-[10px] font-black uppercase tracking-widest text-slate-400">{index}</p><p className="font-black text-sm truncate">{item.short}</p></div></button>;
+  return <button type="button" title={item.title} aria-label={`Крок ${index}: ${item.title}`} disabled={disabled} aria-current={active ? 'step' : undefined} onClick={onClick}
+    className="vm-onboard-step flex min-w-0 items-center justify-center gap-2 rounded-xl border p-2 font-bold disabled:cursor-not-allowed disabled:opacity-50 md:justify-start xl:p-3">
+    {done && !active ? <Check size={16} className="shrink-0 text-emerald-600" aria-hidden="true" /> : <Icon size={16} className="shrink-0" aria-hidden="true" />}
+    <span className="min-w-0 truncate text-xs md:text-sm">{item.short}</span>
+  </button>;
 }
 
 function Hero({ eyebrow, title, subtitle, icon }) { return <div className="mb-7"><div className="inline-flex items-center gap-2 text-blue-700 text-[10px] font-black uppercase tracking-[0.2em]">{icon}{eyebrow}</div><h1 className="mt-3 text-3xl md:text-5xl font-black uppercase italic leading-[0.95] tracking-tight text-slate-950">{title}</h1><p className="mt-4 max-w-3xl text-sm md:text-base font-semibold leading-relaxed text-slate-500">{subtitle}</p></div>; }
 
-function BusinessStep({ selected, busy, onSelect, onContinue }) { return <section><Hero eyebrow="Починаємо з основи" icon={<Sparkles size={15}/>} title="Як працює ваш бізнес?" subtitle="Від цього залежатимуть стартові статуси, формулювання в системі й головна робоча логіка. Змінити режим пізніше можна в налаштуваннях."/><div className="grid grid-cols-1 md:grid-cols-2 gap-5"><BusinessCard type="sto" title="СТО" description="Записи на ремонт, пости, механіки, роботи, запчастини та сервісні рекомендації." icon={<Wrench size={34}/>} selected={selected === 'sto'} busy={busy} onChoose={onSelect}/><BusinessCard type="store" title="Магазин автотоварів" description="Замовлення, підбір деталей, склад, клієнти, доставка та Нова пошта." icon={<Store size={34}/>} selected={selected === 'store'} busy={busy} onChoose={onSelect}/></div><div className="mt-7 rounded-[28px] border border-blue-100 bg-blue-50 p-5 flex gap-3"><ShieldCheck className="text-blue-600 shrink-0"/><p className="text-sm font-bold leading-relaxed text-blue-800">Після вибору ми автоматично додамо стандартні статуси для вашого режиму. Ви зможете їх змінити пізніше в “Статуси і довідники”.</p></div><div className="mt-6 flex flex-col items-start gap-2 sm:items-end"><button type="button" onClick={onContinue} disabled={!selected || busy} className="rounded-2xl bg-blue-600 px-5 py-3 text-xs font-black uppercase text-white disabled:opacity-60">{busy ? 'Зберігаємо...' : 'Далі'} <ArrowRight size={15} className="inline ml-1"/></button>{!selected && <p className="text-sm text-slate-600">Оберіть формат роботи, щоб продовжити.</p>}</div></section>; }
-function BusinessCard({ type, title, description, icon, selected, busy, onChoose }) { return <button type="button" disabled={busy} aria-pressed={selected} onClick={() => onChoose(type)} className={`group text-left rounded-[34px] p-6 md:p-8 border transition-all ${selected ? 'border-blue-600 bg-blue-600 text-white shadow-2xl shadow-blue-200' : 'border-slate-200 bg-white hover:border-blue-300 hover:shadow-xl hover:shadow-blue-100'}`}><div className={`w-16 h-16 rounded-[22px] flex items-center justify-center ${selected ? 'bg-white/15' : 'bg-blue-50 text-blue-600'}`}>{icon}</div><h2 className="mt-6 text-2xl font-black uppercase italic">{title}</h2><p className={`mt-3 text-sm font-semibold leading-relaxed ${selected ? 'text-blue-50' : 'text-slate-500'}`}>{description}</p><div className="mt-6 inline-flex items-center gap-2 text-xs font-black uppercase">{selected ? <><CheckCircle2 size={16}/> Обрано</> : <>Обрати <ArrowRight size={15}/></>}</div></button>; }
+function BusinessStep({ selected, busy, onSelect, onContinue }) { return <section><Hero eyebrow="Починаємо з основи" icon={<Sparkles size={15}/>} title="Як працює ваш бізнес?" subtitle="Оберіть формат роботи. Його можна змінити в налаштуваннях."/><div className="grid grid-cols-1 md:grid-cols-2 gap-5"><BusinessCard type="sto" title="СТО" description="Записи на ремонт, роботи, механіки та запчастини." icon={<Wrench size={34}/>} selected={selected === 'sto'} busy={busy} onChoose={onSelect}/><BusinessCard type="store" title="Магазин автотоварів" description="Підбір деталей, замовлення, склад і доставка." icon={<Store size={34}/>} selected={selected === 'store'} busy={busy} onChoose={onSelect}/></div><div className="mt-6 flex flex-col items-start gap-2 sm:items-end"><button type="button" onClick={onContinue} disabled={!selected || busy} className="rounded-2xl bg-blue-600 px-5 py-3 text-xs font-black uppercase text-white disabled:opacity-60">{busy ? 'Зберігаємо...' : 'Далі'} <ArrowRight size={15} className="inline ml-1"/></button>{!selected && <p className="text-sm text-slate-600">Оберіть формат роботи, щоб продовжити.</p>}</div><div className="mt-7 rounded-[28px] border border-blue-100 bg-blue-50 p-5 flex gap-3"><ShieldCheck className="text-blue-600 shrink-0"/><p className="text-sm font-bold leading-relaxed text-blue-800">Стандартні статуси додамо автоматично. Змінити їх можна в розділі «Статуси й довідники».</p></div></section>; }
+function BusinessCard({ type, title, description, icon, selected, busy, onChoose }) { return <button type="button" disabled={busy} aria-pressed={selected} onClick={() => onChoose(type)} className={`vm-onboard-business-card group text-left rounded-[34px] p-6 md:p-8 border transition-all ${selected ? 'border-blue-600 bg-blue-600 text-white shadow-2xl shadow-blue-200' : 'border-slate-200 bg-white hover:border-blue-300 hover:shadow-xl hover:shadow-blue-100'}`}><div className={`w-16 h-16 rounded-[22px] flex items-center justify-center ${selected ? 'bg-white/15' : 'bg-blue-50 text-blue-600'}`}>{icon}</div><h2 className="mt-6 text-2xl font-black uppercase italic">{title}</h2><p className={`mt-3 text-sm font-semibold leading-relaxed ${selected ? 'text-blue-50' : 'text-slate-500'}`}>{description}</p><div className="mt-6 inline-flex items-center gap-2 text-xs font-black uppercase">{selected ? <><CheckCircle2 size={16}/> Обрано</> : <>Обрати <ArrowRight size={15}/></>}</div></button>; }
 
 function ProfileStep({ form, setForm, busy, onSubmit, onBack }) { return <section><Hero eyebrow="Профіль компанії" icon={<Building2 size={15}/>} title="Зробимо систему вашою" subtitle="Ці дані підставлятимуться у документи, картки та контакти. Логотип можна додати зараз або пізніше."/><form onSubmit={onSubmit} className="space-y-5"><div className="grid grid-cols-1 md:grid-cols-2 gap-4"><Field label="Назва компанії" required value={form.company_name} onChange={(value) => setForm({ ...form, company_name: value })} placeholder="Наприклад: АвтоГараж Плюс"/><Field label="Телефон" required value={form.phone} onChange={(value) => setForm({ ...form, phone: value })} placeholder="+380..."/><Field label="Адреса" value={form.address} onChange={(value) => setForm({ ...form, address: value })} placeholder="Місто, вулиця"/><label className="block"><span className="label">Логотип</span><div className="mt-1 rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3 flex items-center gap-3"><ImagePlus className="text-blue-600" size={20}/><input type="file" accept="image/*" onChange={(e) => setForm({ ...form, logo: e.target.files?.[0] || null })} className="text-sm font-bold text-slate-500 w-full"/></div></label></div><Footer onBack={onBack} primary="Зберегти і продовжити" loading={busy}/></form></section>; }
 
@@ -266,4 +344,4 @@ function Field({ label, value, onChange, placeholder, required, type = 'text' })
 function TextArea({ label, value, onChange, placeholder }) { return <label className="block"><span className="label">{label}</span><textarea value={value ?? ''} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="mt-1 min-h-[104px] w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold outline-none focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-100"/></label>; }
 function Footer({ onBack, secondary, onSecondary, primary, onPrimary, loading }) { return <div className="mt-7 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3"><button type="button" disabled={loading} onClick={onBack} className="inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-3 text-xs font-black uppercase text-slate-500 hover:bg-slate-100"><ArrowLeft size={16}/> Назад</button><div className="flex flex-col sm:flex-row gap-2">{secondary && <button type="button" disabled={loading} onClick={onSecondary} className="rounded-2xl border border-slate-200 bg-white px-5 py-3 text-xs font-black uppercase text-slate-600 hover:bg-slate-50">{secondary}</button>}{primary && <button type={onPrimary ? 'button' : 'submit'} onClick={onPrimary} disabled={loading} className="rounded-2xl bg-blue-600 px-5 py-3 text-xs font-black uppercase text-white shadow-lg shadow-blue-100 disabled:opacity-60">{loading ? 'Зберігаємо...' : <>{primary} <ArrowRight size={15} className="inline ml-1"/></>}</button>}</div></div>; }
 function Notice({ notice, onClose }) { const error = notice.type === 'error'; return <div className={`mb-5 rounded-2xl border p-4 flex gap-3 items-start ${error ? 'border-rose-100 bg-rose-50 text-rose-700' : 'border-emerald-100 bg-emerald-50 text-emerald-800'}`}><div className="flex-1 text-sm font-bold">{notice.text}</div><button type="button" onClick={onClose} aria-label="Закрити сповіщення" className="opacity-70 hover:opacity-100"><X size={16}/></button></div>; }
-function FullScreenLoader() { return <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center gap-4"><div className="w-14 h-14 rounded-2xl bg-blue-600 flex items-center justify-center"><Loader2 className="animate-spin"/></div><p className="text-xs font-black uppercase tracking-[0.18em] text-slate-300">Готуємо ваш робочий простір</p></div>; }
+function FullScreenLoader() { return <div className="vm-onboarding min-h-screen flex flex-col items-center justify-center gap-4"><div className="w-14 h-14 rounded-2xl bg-blue-600 flex items-center justify-center"><Loader2 className="animate-spin"/></div><p className="vm-onboard-muted text-xs font-black uppercase tracking-[0.18em]">Готуємо ваш робочий простір</p></div>; }

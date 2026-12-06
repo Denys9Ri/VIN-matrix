@@ -9,6 +9,7 @@ import {
   Package,
   PackageOpen,
   Plus,
+  RefreshCw,
   Search,
   ShieldCheck,
   Tag,
@@ -144,7 +145,7 @@ export default function Inventory({ initialTab = 'stock' } = {}) {
   const [categories, setCategories] = useState([]);
   const [items, setItems] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
-  const [movements, setMovements] = useState([]);
+  const [journalRevision, setJournalRevision] = useState(0);
   const [cat, setCat] = useState('');
   const [search, setSearch] = useState('');
   const [message, setMessage] = useState('');
@@ -160,14 +161,14 @@ export default function Inventory({ initialTab = 'stock' } = {}) {
   const [priceSearch, setPriceSearch] = useState('');
   const [priceMarkupPercent, setPriceMarkupPercent] = useState(() => localStorage.getItem('vinmatrix_price_markup_percent') || '10');
 
-  const load = async () => {
+  const load = async ({ refreshJournal = true } = {}) => {
+    if (refreshJournal) setJournalRevision((revision) => revision + 1);
     setLoading(true);
     try {
-      const [categoriesRes, inventoryRes, suppliersRes, movementsRes] = await Promise.all([
+      const [categoriesRes, inventoryRes, suppliersRes] = await Promise.all([
         api.get('/api/categories/').catch((error) => ({ error, data: [] })),
         api.get('/api/inventory/').catch((error) => ({ error, data: [] })),
         api.get('/api/suppliers/').catch((error) => ({ error, data: [] })),
-        api.get('/api/stock-movements/').catch(() => ({ data: [] })),
       ]);
 
       if (categoriesRes.error?.response?.status === 401 || inventoryRes.error?.response?.status === 401 || suppliersRes.error?.response?.status === 401) {
@@ -178,7 +179,6 @@ export default function Inventory({ initialTab = 'stock' } = {}) {
       setCategories(list(categoriesRes.data));
       setItems(list(inventoryRes.data));
       setSuppliers(list(suppliersRes.data));
-      setMovements(list(movementsRes.data));
 
       if (categoriesRes.error || inventoryRes.error || suppliersRes.error) {
         setMessage('Частину складу не вдалося завантажити. Перевірте backend або права доступу.');
@@ -188,7 +188,7 @@ export default function Inventory({ initialTab = 'stock' } = {}) {
     }
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load({ refreshJournal: false }); }, []);
   useEffect(() => { localStorage.setItem('vinmatrix_price_markup_percent', String(priceMarkupPercent || '0')); }, [priceMarkupPercent]);
 
   useEffect(() => {
@@ -663,12 +663,7 @@ export default function Inventory({ initialTab = 'stock' } = {}) {
         />
       )}
 
-      {tab === 'history' && (
-        <Panel>
-          <SectionHeader title="Журнал руху товару" subtitle="Прихід, резерв, списання і коригування залишків." />
-          <MovementTable movements={movements} />
-        </Panel>
-      )}
+      {tab === 'history' && <InventoryJournal revision={journalRevision} />}
 
       {tab === 'suppliers' && (
         <Panel>
@@ -1207,6 +1202,38 @@ function ReceiptForm({ receipt, setReceipt, suppliers, categories, onSubmit, bus
       </div>
       <Button type="submit" loading={busy} className="w-full">Провести прихід</Button>
     </form>
+  );
+}
+
+function InventoryJournal({ revision }) {
+  const [refresh, setRefresh] = useState(0);
+  const [result, setResult] = useState(null);
+  const current = result?.revision === revision && result?.refresh === refresh ? result : null;
+  const loading = !current;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api.get('/api/stock-movements/', { signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setResult({ revision, refresh, rows: list(data) });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setResult({ revision, refresh, error: 'Не вдалося завантажити журнал руху товару.' });
+      });
+    return () => controller.abort();
+  }, [revision, refresh]);
+
+  return (
+    <Panel>
+      <SectionHeader
+        title="Журнал руху товару"
+        subtitle="Прихід, резерв, списання і коригування залишків."
+        actions={<Button variant="secondary" icon={<RefreshCw size={16} />} disabled={loading} onClick={() => setRefresh((value) => value + 1)}>Оновити журнал</Button>}
+      />
+      {loading ? <p className="py-8 text-center text-sm font-bold text-slate-500" role="status">Завантажуємо журнал руху товару…</p>
+        : current.error ? <p className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm font-bold text-rose-800" role="alert">{current.error} Спробуйте оновити журнал.</p>
+        : <MovementTable movements={current.rows} />}
+    </Panel>
   );
 }
 

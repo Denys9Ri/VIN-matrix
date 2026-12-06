@@ -12,14 +12,16 @@ const panelSelector = [
 ].join(',');
 const easing = 'cubic-bezier(.2,.7,.25,1)';
 
-export function WorkspacePending({ standalone = false, board = false }) {
+export function WorkspacePending({ standalone = false, board = false, compact = false }) {
   if (board) {
     return (
-      <div className="vm-workspace-pending-board" data-vm-entry-pending role="status">
+      <div className={`vm-workspace-pending-board${compact ? ' vm-workspace-pending-board--compact' : ''}`} data-vm-entry-pending role="status">
         <span className="sr-only">Завантаження дошки…</span>
         <div aria-hidden="true">
-          <span className="vm-glass-skeleton vm-glass-skeleton-title" />
-          <span className="vm-glass-skeleton vm-glass-skeleton-toolbar" />
+          {!compact && <>
+            <span className="vm-glass-skeleton vm-glass-skeleton-title" />
+            <span className="vm-glass-skeleton vm-glass-skeleton-toolbar" />
+          </>}
           <div className="vm-glass-skeleton-grid">
             {[0, 1, 2, 3].map((index) => <span key={index} className="vm-glass-skeleton vm-glass-skeleton-card" />)}
           </div>
@@ -35,7 +37,25 @@ export function WorkspacePending({ standalone = false, board = false }) {
   );
 }
 
+function playMarkedEntrance(panels) {
+  const motions = [];
+  // Bounded, opt-in surfaces in document order. No geometry, style reads, or
+  // traversal of list rows/dialog subtrees on these four workspace routes.
+  for (const panel of panels) {
+    if (motions.length === 6) break;
+    const lift = panel.dataset.vmMotionPanel === 'lift';
+    motions.push(panel.animate(
+      lift ? [{ opacity: .30, translate: '0 7px' }, { opacity: 1, translate: '0 0' }]
+        : [{ opacity: .42 }, { opacity: 1 }],
+      { duration: 250, delay: motions.length * 12, easing, fill: 'backwards' },
+    ));
+  }
+  return motions;
+}
+
 function playEntrance(outlet) {
+  const markedPanels = outlet.querySelectorAll('[data-vm-motion-panel]');
+  if (markedPanels.length) return playMarkedEntrance(markedPanels);
   const eligible = (element, minWidth, minHeight) => {
     if (element.closest('.fixed, [role="dialog"], [aria-hidden="true"]')) return null;
     const rect = element.getBoundingClientRect();
@@ -102,7 +122,7 @@ export function WorkspaceOutlet({ shownPath }) {
     };
     if (!enter()) {
       observer = new MutationObserver(enter);
-      observer.observe(node, { childList: true, subtree: true });
+      observer.observe(node, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-vm-entry-pending'] });
     }
     // An action never has to wait for the visual entrance to finish.
     node.addEventListener('pointerdown', finish, true);

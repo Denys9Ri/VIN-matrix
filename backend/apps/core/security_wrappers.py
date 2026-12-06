@@ -42,10 +42,21 @@ from .security_serializers import (
     SecureServiceComplexSerializer,
     SecureVisitSerializer,
 )
+from .visit_list_queries import with_visit_list_relations
 
 
 class VisitViewSet(BaseVisitViewSet):
     serializer_class = SecureVisitSerializer
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        return with_visit_list_relations(queryset) if self.action == 'list' else queryset
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        if self.action == 'list':
+            context['batch_visit_list'] = True
+        return context
 
     def create(self, request, *args, **kwargs):
         # The normal create form sends unpaid/0 defaults. Allow those values, but

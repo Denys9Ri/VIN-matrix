@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowRightLeft,
@@ -107,7 +107,7 @@ function StatCard({ icon, label, value, subtitle, tone = 'slate' }) {
     slate: 'from-slate-900 to-slate-700 text-white',
   };
   return (
-    <div className={`relative overflow-hidden rounded-[26px] bg-gradient-to-br p-5 shadow-lg ${tones[tone] || tones.slate}`}>
+    <div data-vm-motion-panel="lift" className={`relative overflow-hidden rounded-[26px] bg-gradient-to-br p-5 shadow-lg ${tones[tone] || tones.slate}`}>
       <div className="absolute -right-8 -top-8 h-28 w-28 rounded-full bg-white/10" />
       <div className="relative">
         <div className="mb-5 flex h-10 w-10 items-center justify-center rounded-2xl bg-white/10">{icon}</div>
@@ -139,8 +139,12 @@ function Finance() {
   const [editingTransaction, setEditingTransaction] = useState(null);
   const [allocationTarget, setAllocationTarget] = useState(null);
   const [message, setMessage] = useState('');
+  const summaryRequest = useRef(null);
 
   const load = async () => {
+    summaryRequest.current?.abort();
+    const request = new AbortController();
+    summaryRequest.current = request;
     setLoading(true);
     setError('');
     try {
@@ -150,16 +154,19 @@ function Finance() {
         if (dateTo) params.set('date_to', dateTo);
       }
       if (entityFilter !== 'all') params.set('legal_entity', entityFilter);
-      const response = await api.get(`/api/finance/summary/?${params.toString()}`);
-      setData(response.data || {});
+      const response = await api.get(`/api/finance/summary/?${params.toString()}`, { signal: request.signal });
+      if (!request.signal.aborted) setData(response.data || {});
     } catch (err) {
-      setError(err.response?.data?.error || err.response?.data?.detail || 'Не вдалося завантажити фінанси.');
+      if (!request.signal.aborted) setError(err.response?.data?.error || err.response?.data?.detail || 'Не вдалося завантажити фінанси.');
     } finally {
-      setLoading(false);
+      if (!request.signal.aborted) setLoading(false);
     }
   };
 
-  useEffect(() => { load(); }, [period, dateFrom, dateTo, entityFilter]);
+  useEffect(() => {
+    load();
+    return () => summaryRequest.current?.abort();
+  }, [period, dateFrom, dateTo, entityFilter]);
 
   const entities = Array.isArray(data?.entities) ? data.entities : [];
   const accounts = Array.isArray(data?.accounts) ? data.accounts : [];
@@ -213,15 +220,11 @@ function Finance() {
     setTransactionOpen(true);
   };
 
-  if (loading && !data) {
-    return <AppPage className="max-w-[1680px]"><div className="flex min-h-[60vh] items-center justify-center"><Loader2 size={34} className="animate-spin text-blue-600" /></div></AppPage>;
-  }
-
   return (
     <AppPage className="max-w-[1680px] pb-24">
       <FinanceWorkspaceNav />
 
-      <section className="overflow-hidden rounded-[34px] border border-slate-200 bg-white shadow-xl shadow-slate-200/60">
+      <section data-vm-motion-panel="lift" className="overflow-hidden rounded-[34px] border border-slate-200 bg-white shadow-xl shadow-slate-200/60">
         <div className="relative bg-gradient-to-br from-slate-950 via-blue-950 to-sky-700 px-5 py-7 text-white md:px-8">
           <div className="absolute inset-0 opacity-20 [background-image:radial-gradient(circle_at_20%_20%,white,transparent_26%),radial-gradient(circle_at_80%_0%,#38bdf8,transparent_30%)]" />
           <div className="relative flex flex-col gap-6 2xl:flex-row 2xl:items-end 2xl:justify-between">
@@ -231,14 +234,14 @@ function Finance() {
               <p className="mt-3 max-w-3xl text-sm font-bold leading-relaxed text-blue-100 md:text-base">ФОП / ТОВ, каси й рахунки, надходження, витрати, зарплати, постачальники та повна історія коригувань.</p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <span className="rounded-2xl border border-white/15 bg-white/10 px-3 py-2 text-[10px] font-black uppercase tracking-wider">{data?.period?.label || 'Період'}</span>
-                <span className="rounded-2xl border border-white/15 bg-white/10 px-3 py-2 text-[10px] font-black uppercase tracking-wider">{entities.filter((item) => item.is_active).length} юрособ</span>
+                <span className="rounded-2xl border border-white/15 bg-white/10 px-3 py-2 text-[10px] font-black uppercase tracking-wider">{data ? `${entities.filter((item) => item.is_active).length} юрособ` : 'ФОП / ТОВ'}</span>
                 {Number(summary.virtual_allocations_count || 0) > 0 && <span className="rounded-2xl border border-amber-300/30 bg-amber-300/15 px-3 py-2 text-[10px] font-black uppercase tracking-wider text-amber-100">{summary.virtual_allocations_count} авто-розподілів</span>}
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => setExpenseOpen(true)} className="inline-flex min-h-[46px] items-center gap-2 rounded-2xl bg-rose-500 px-4 py-3 text-xs font-black uppercase shadow-lg shadow-rose-950/20 hover:bg-rose-400"><ReceiptText size={16} /> Витрата</button>
-              <button type="button" onClick={() => openManualTransaction()} className="inline-flex min-h-[46px] items-center gap-2 rounded-2xl bg-white px-4 py-3 text-xs font-black uppercase text-slate-900 hover:bg-blue-50"><Plus size={16} /> Операція</button>
-              <button type="button" onClick={() => setConfigOpen(true)} className="inline-flex min-h-[46px] items-center gap-2 rounded-2xl border border-white/20 bg-white/10 px-4 py-3 text-xs font-black uppercase hover:bg-white/20"><Settings2 size={16} /> ФОП / рахунки</button>
+              <button type="button" disabled={!data} onClick={() => setExpenseOpen(true)} className="disabled:opacity-50 inline-flex min-h-[46px] items-center gap-2 rounded-2xl bg-rose-500 px-4 py-3 text-xs font-black uppercase shadow-lg shadow-rose-950/20 hover:bg-rose-400"><ReceiptText size={16} /> Витрата</button>
+              <button type="button" disabled={!data} onClick={() => openManualTransaction()} className="disabled:opacity-50 inline-flex min-h-[46px] items-center gap-2 rounded-2xl bg-white px-4 py-3 text-xs font-black uppercase text-slate-900 hover:bg-blue-50"><Plus size={16} /> Операція</button>
+              <button type="button" disabled={!data} onClick={() => setConfigOpen(true)} className="disabled:opacity-50 inline-flex min-h-[46px] items-center gap-2 rounded-2xl border border-white/20 bg-white/10 px-4 py-3 text-xs font-black uppercase hover:bg-white/20"><Settings2 size={16} /> ФОП / рахунки</button>
             </div>
           </div>
         </div>
@@ -268,6 +271,12 @@ function Finance() {
       {message && <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm font-bold text-blue-700"><span>{message}</span><button type="button" onClick={() => setMessage('')}><X size={15} /></button></div>}
       {error && <div className="mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700">{error}</div>}
 
+      {loading && !data && (
+        <div data-vm-entry-pending className="mt-5 rounded-[28px] border border-slate-200 bg-white p-5 text-sm font-bold text-slate-600" role="status">
+          Завантажуємо підсумки й операції…
+        </div>
+      )}
+      {data && <>
       <section className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard tone="emerald" icon={<ArrowDownLeft size={18} />} label="Надійшло" value={money(summary.income)} subtitle="Фактичні надходження за період" />
         <StatCard tone="rose" icon={<ArrowUpRight size={18} />} label="Витрачено" value={money(summary.expense)} subtitle="Фактичні виплати за період" />
@@ -341,6 +350,8 @@ function Finance() {
           <div className="mt-4 max-h-64 space-y-2 overflow-y-auto pr-1">{(data?.changes || []).length ? data.changes.map((change) => <div key={change.id} className="rounded-2xl border border-slate-100 bg-slate-50 p-3"><div className="flex items-center justify-between gap-3"><p className="text-xs font-black text-slate-800">{change.action_label} · {change.object_type}</p><span className="text-[9px] font-bold text-slate-400">{change.created_at ? new Date(change.created_at).toLocaleString('uk-UA') : ''}</span></div><p className="mt-1 text-[10px] font-semibold text-slate-500">{change.changed_by || 'Система'}{change.reason ? ` · ${change.reason}` : ''}</p></div>) : <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm font-bold text-slate-400">Коригувань ще не було.</p>}</div>
         </div>
       </section>
+
+      </>}
 
       {configOpen && <FinanceConfigModal data={data} onClose={() => setConfigOpen(false)} onSaved={() => { setConfigOpen(false); load(); }} />}
       {expenseOpen && <ExpenseModal data={data} onClose={() => setExpenseOpen(false)} onSaved={() => { setExpenseOpen(false); setMessage('Витрату додано. Аналітика й Фінанси оновлені.'); load(); }} />}

@@ -503,7 +503,7 @@ const UniversalSearch = () => {
   };
 
   return (
-    <AppPage className="flex flex-col"><div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-6 md:mb-8 gap-4 mt-4 md:mt-0">
+    <AppPage className="flex flex-col"><div data-vm-motion-panel="lift" className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-6 md:mb-8 gap-4 mt-4 md:mt-0">
         <PageHeader title="Пошук запчастин" subtitle="Шукайте на своєму складі та у підключених постачальників." icon={<Search />} />
         {linked && (
           <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm text-slate-800">
@@ -543,7 +543,7 @@ const UniversalSearch = () => {
       </div>
 
       <div className="mb-6 md:mb-8">
-        <form onSubmit={handleSearchFormSubmit} className="vm-parts-search-form relative w-full shadow-xl shadow-slate-200/50 rounded-2xl mb-3">
+        <form data-vm-motion-panel="lift" onSubmit={handleSearchFormSubmit} className="vm-parts-search-form relative w-full shadow-xl shadow-slate-200/50 rounded-2xl mb-3">
           <Search className="absolute left-4 md:left-6 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
           <input 
             type="text" 
@@ -559,7 +559,7 @@ const UniversalSearch = () => {
 
         {/* ІСТОРІЯ ПОШУКУ (ТЕГИ) */}
         {searchHistory.length > 0 && (
-          <div className="vm-parts-search-recent flex flex-wrap items-center gap-2 px-1">
+          <div data-vm-motion-panel="lift" className="vm-parts-search-recent flex flex-wrap items-center gap-2 px-1">
             <span className="text-[10px] font-black uppercase text-slate-400 flex items-center gap-1">
               <History size={12}/> Нещодавні:
             </span>

@@ -13,28 +13,31 @@ from apps.core.models import Company, OrderService, Visit
 @override_settings(SECRET_KEY='test-secret-key', DEBUG=False, ALLOWED_HOSTS=['testserver'])
 class ClientDebtPaymentMethodTests(TestCase):
     def setUp(self):
-        with connection.cursor() as cursor:
-            cursor.execute(
-                'CREATE TABLE core_visitpayment ('
-                'id INTEGER PRIMARY KEY AUTOINCREMENT, '
-                'company_id BIGINT NOT NULL, '
-                'visit_id BIGINT NOT NULL, '
-                'amount DECIMAL NOT NULL, '
-                'payment_type VARCHAR(40) NOT NULL, '
-                'payment_purpose VARCHAR(40) NOT NULL, '
-                'comment TEXT, '
-                'created_at DATETIME NOT NULL, '
-                'created_by_id BIGINT NULL'
-                ')'
-            )
+        self._created_payment_table = 'core_visitpayment' not in connection.introspection.table_names()
+        if self._created_payment_table:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    'CREATE TABLE core_visitpayment ('
+                    'id INTEGER PRIMARY KEY AUTOINCREMENT, '
+                    'company_id BIGINT NOT NULL, '
+                    'visit_id BIGINT NOT NULL, '
+                    'amount DECIMAL NOT NULL, '
+                    'payment_type VARCHAR(40) NOT NULL, '
+                    'payment_purpose VARCHAR(40) NOT NULL, '
+                    'comment TEXT, '
+                    'created_at DATETIME NOT NULL, '
+                    'created_by_id BIGINT NULL'
+                    ')'
+                )
         self.owner = User.objects.create_user(username='payment-owner', password='pass12345')
         self.company = Company.objects.create(owner=self.owner, name='Payment STO', business_type='sto')
         self.client = APIClient()
         self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {AccessToken.for_user(self.owner)}')
 
     def tearDown(self):
-        with connection.cursor() as cursor:
-            cursor.execute('DROP TABLE core_visitpayment')
+        if self._created_payment_table:
+            with connection.cursor() as cursor:
+                cursor.execute('DROP TABLE core_visitpayment')
 
     @patch('apps.core.payment_views.log_activity')
     def test_mark_paid_records_selected_payment_method_for_analytics(self, _log_activity):

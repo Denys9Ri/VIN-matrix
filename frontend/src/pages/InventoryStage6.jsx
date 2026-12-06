@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Package, RefreshCcw, Settings2, Wallet } from 'lucide-react';
 import Inventory from './Inventory';
@@ -15,27 +15,34 @@ export default function InventoryStage6() {
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
 
-  const loadInsights = async () => {
+  const insightsRequest = useRef(null);
+  const loadInsights = useCallback(async () => {
+    insightsRequest.current?.abort();
+    const request = new AbortController();
+    insightsRequest.current = request;
     setLoading(true);
     setMessage('');
     try {
-      const res = await api.get('/api/inventory/insights/');
-      setInsights(res.data || {});
+      const res = await api.get('/api/inventory/insights/', { signal: request.signal });
+      if (!request.signal.aborted) setInsights(res.data || {});
     } catch (error) {
-      setMessage(error.response?.data?.error || 'Не вдалося завантажити аналітику складу. Операційний склад працює без змін.');
+      if (!request.signal.aborted) setMessage(error.response?.data?.error || 'Не вдалося завантажити аналітику складу. Операційний склад працює без змін.');
     } finally {
-      setLoading(false);
+      if (!request.signal.aborted) setLoading(false);
     }
-  };
+  }, []);
 
-  useEffect(() => { loadInsights(); }, []);
+  useEffect(() => {
+    if (mode === 'control') loadInsights();
+    return () => insightsRequest.current?.abort();
+  }, [mode, loadInsights]);
 
   const goToOperations = () => setMode('operations');
 
   return (
-    <div className="vm-workspace-canvas w-full min-h-screen bg-slate-50/40 px-3 py-4 md:px-6 md:py-6 2xl:px-8">
+    <div data-vm-entry-pending={mode === 'control' && loading && !insights ? '' : undefined} className="vm-workspace-canvas w-full min-h-screen bg-slate-50/40 px-3 py-4 md:px-6 md:py-6 2xl:px-8">
       <div className="mx-auto max-w-[1780px] space-y-5">
-        <div className="rounded-[30px] border border-slate-200 bg-white p-3 shadow-sm">
+        <div data-vm-motion-panel="lift" className="rounded-[30px] border border-slate-200 bg-white p-3 shadow-sm">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex min-w-0 flex-wrap gap-2">
               <ModeButton active={mode === 'control'} onClick={() => setMode('control')} icon={<Wallet size={16}/>} label="Контроль грошей" />

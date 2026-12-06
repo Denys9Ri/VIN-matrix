@@ -1,6 +1,6 @@
 import { getPartsVisitId, visitPartsSearchUrl } from '../utils/visitPartsSearch';
 import { WorkspacePending } from '../components/layout/WorkspaceMotion';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import {
   AlertTriangle,
@@ -250,7 +250,7 @@ const workflowFilled = (data, type) => {
   return false;
 };
 
-export default function Visits() {
+export default function Visits({ settings = {} }) {
   const navigate = useNavigate();
   const uiToast = useToast();
   const location = useLocation();
@@ -259,13 +259,18 @@ export default function Visits() {
   const [catalogServices, setCatalogServices] = useState([]);
   const [workPosts, setWorkPosts] = useState([]);
   const [mechanics, setMechanics] = useState([]);
-  const [settings, setSettings] = useState({ role: 'owner', permissions: {}, company: {} });
   const [stoVisitStatuses, setStoVisitStatuses] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [boardError, setBoardError] = useState(false);
+  const [referencesLoading, setReferencesLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const routeDate = searchParams.get('date') || '';
   const linkedBoardDay = searchParams.get('visit_id') && /^\d{4}-\d{2}-\d{2}$/.test(routeDate) ? routeDate : null;
   const [filterDate, setFilterDate] = useState(() => linkedBoardDay || kyivBoardDay());
+  const boardInputs = useRef(null);
+  const boardRequest = useRef(null);
+  const boardActive = useRef(false);
+  const lastSearch = useRef('');
   const [selectedVisit, setSelectedVisit] = useState(null);
   const [paymentReads] = useState(createVisitPaymentReadTracker);
   const [visitTab, setVisitTab] = useState('overview');
@@ -333,51 +338,92 @@ export default function Visits() {
   }, [requestedVisitId, requestedTab, partsVisitId, linkedBoardDay, location.key, token, paymentReads]);
 
 
-  const fetchStoVisitStatuses = async () => {
-    try {
-      const res = await axios.get(`${API_BASE}/api/settings/dictionaries/?mode=sto`, { headers });
-      const list = Array.isArray(res.data?.sto_visit_status) ? res.data.sto_visit_status : [];
-      setStoVisitStatuses(list.length ? list : fallbackStoVisitStatuses);
-    } catch {
-      setStoVisitStatuses(fallbackStoVisitStatuses);
-    }
-  };
-
-  const fetchData = async () => {
-    const paymentRead = paymentReads.start();
-    try {
-      const params = new URLSearchParams();
-      if (searchQuery) params.append('search', searchQuery);
-      if (filterDate) params.append('date', filterDate);
-      const [visitsRes, settingsRes, servicesRes, workPostsRes, mechanicsRes] = await Promise.all([
-        axios.get(`${API_BASE}/api/visits/?${params.toString()}`, { headers }),
-        axios.get(`${API_BASE}/api/settings/`, { headers }),
-        axios.get(`${API_BASE}/api/services/`, { headers }).catch(() => ({ data: [] })),
-        axios.get(`${API_BASE}/api/work-posts/`, { headers }).catch(() => ({ data: [] })),
-        axios.get(`${API_BASE}/api/mechanics/`, { headers }).catch(() => ({ data: [] })),
-      ]);
-      setVisits(listOf(visitsRes.data).map(paymentRead.apply));
-      setSettings(settingsRes.data || { role: 'owner', permissions: {}, company: {} });
-      setCatalogServices(listOf(servicesRes.data));
-      setWorkPosts(listOf(workPostsRes.data));
-      setMechanics(listOf(mechanicsRes.data));
-      if (searchParams.get('scan') === 'true') setIsCreatingVisit(true);
-    } catch (e) {
-      if (e.response?.status === 401) navigate('/login');
-    } finally {
-      paymentRead.finish();
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (linkedBoardDay) {
       setFilterDate(linkedBoardDay);
       setSearchQuery('');
     }
   }, [linkedBoardDay, location.search]);
-  useEffect(() => { const t = setTimeout(fetchData, 300); return () => clearTimeout(t); }, [searchQuery, filterDate]);
-  useEffect(() => { fetchStoVisitStatuses(); }, []);
+
+  const scanOnOpen = searchParams.get('scan') === 'true';
+  useLayoutEffect(() => {
+    boardInputs.current = { searchQuery, filterDate, scanOnOpen };
+  }, [searchQuery, filterDate, scanOnOpen]);
+
+  useEffect(() => {
+    boardActive.current = true;
+    return () => {
+      boardActive.current = false;
+      boardRequest.current?.abort();
+      boardRequest.current = null;
+    };
+  }, [token]);
+
+  const fetchData = useCallback(async () => {
+    if (!boardActive.current || !boardInputs.current) return;
+    const { searchQuery: query, filterDate: date, scanOnOpen: scan } = boardInputs.current;
+    boardRequest.current?.abort();
+    const request = new AbortController();
+    boardRequest.current = request;
+    const paymentRead = paymentReads.start();
+    const requestHeaders = { Authorization: `Bearer ${token}` };
+    setBoardError(false);
+    try {
+      const params = new URLSearchParams();
+      if (query) params.append('search', query);
+      if (date) params.append('date', date);
+      const response = await axios.get(`${API_BASE}/api/visits/?${params.toString()}`, { headers: requestHeaders, signal: request.signal });
+      if (boardRequest.current !== request) return;
+      setVisits(listOf(response.data).map(paymentRead.apply));
+      if (scan) setIsCreatingVisit(true);
+    } catch (error) {
+      if (boardRequest.current !== request || request.signal.aborted) return;
+      if (error.response?.status === 401) navigate('/login');
+      else setBoardError(true);
+    } finally {
+      paymentRead.finish();
+      if (boardRequest.current === request) {
+        boardRequest.current = null;
+        setLoading(false);
+      }
+    }
+  }, [token, navigate, paymentReads]);
+
+  useEffect(() => {
+    const waitForTyping = searchQuery.trim() && searchQuery !== lastSearch.current;
+    lastSearch.current = searchQuery;
+    if (!waitForTyping) {
+      fetchData();
+      return;
+    }
+    boardRequest.current?.abort();
+    boardRequest.current = null;
+    const timer = setTimeout(fetchData, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery, filterDate, fetchData]);
+
+  // Lookup lists belong to the forms, not the board's ready state.
+  // Fetch once per mounted workspace; changing the day or saving a visit
+  // refreshes records without restarting the same dictionaries.
+  useEffect(() => {
+    const request = new AbortController();
+    const options = { headers: { Authorization: `Bearer ${token}` }, signal: request.signal };
+    const load = (path, apply) => axios.get(`${API_BASE}${path}`, options)
+      .then(({ data }) => { if (!request.signal.aborted) apply(data); })
+      .catch(() => {});
+    setReferencesLoading(true);
+    Promise.all([
+      load('/api/services/', (data) => setCatalogServices(listOf(data))),
+      load('/api/work-posts/', (data) => setWorkPosts(listOf(data))),
+      load('/api/mechanics/', (data) => setMechanics(listOf(data))),
+    ]).then(() => { if (!request.signal.aborted) setReferencesLoading(false); });
+    load('/api/settings/dictionaries/?mode=sto', (data) => {
+      const statuses = listOf(data?.sto_visit_status);
+      setStoVisitStatuses(statuses.length ? statuses : fallbackStoVisitStatuses);
+    });
+    return () => request.abort();
+  }, [token]);
+
   useEffect(() => {
     const applyPayment = ({ detail }) => {
       paymentReads.record(detail);
@@ -519,6 +565,7 @@ export default function Visits() {
 
   const createVisit = async (e) => {
     e.preventDefault();
+    if (referencesLoading) return;
     const carPayload = { brand: newVisitData.brand, model: newVisitData.model, year: newVisitData.year, engine: newVisitData.engine || newVisitData.engine_volume, fuel: newVisitData.fuel, mileage: newVisitData.mileage || '', engine_volume: newVisitData.engine_volume || newVisitData.engine || '', engine_power: newVisitData.engine_power || '', engine_code: newVisitData.engine_code || '', engine_review_status: newVisitData.engine_review_status || 'manual' };
     const payload = {
       plate: newVisitData.plate.toUpperCase(),
@@ -841,8 +888,6 @@ export default function Visits() {
     items: boardVisits.filter((visit) => stoStatusMatches(visit.status, status)),
   })), [boardStatuses, boardVisits]);
 
-  if (loading) return <WorkspacePending board />;
-
   return (
     <AppPage>
       <div className="w-full max-w-[1500px] mx-auto space-y-6 pb-16">
@@ -876,16 +921,21 @@ export default function Visits() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+        {loading ? <WorkspacePending board compact /> : boardError ? (
+          <div role="alert" className="rounded-3xl border border-slate-200 bg-white p-5 text-sm font-bold text-slate-700">
+            Не вдалося завантажити дошку.
+            <button type="button" onClick={fetchData} className="ml-2 text-blue-600 underline">Повторити</button>
+          </div>
+        ) : <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
           {grouped.map((column) => (
             <Column key={column.key} variant={column.variant} title={column.title} items={column.items} icon={column.icon} onOpen={setSelectedVisit} isStore={isStore} workPosts={workPosts} mechanics={mechanics} />
           ))}
-        </div>
+        </div>}
       </div>
 
       {toast && <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] bg-slate-900 text-white px-5 py-3 rounded-2xl text-sm font-black shadow-xl">{toast}</div>}
-      {isCreatingVisit && <CreateVisitModal data={newVisitData} setData={setNewVisitData} onClose={() => { setIsCreatingVisit(false); setScanDraft(null); }} onSubmit={createVisit} onPlateBlur={handlePlateBlur} foundExisting={foundExisting} isScanning={isScanning} cameraRef={cameraInputRef} galleryRef={galleryInputRef} onScan={scanNewVisit} scanDraft={scanDraft} setScanDraft={setScanDraft} onAcceptScan={acceptNewScan} isStore={isStore} workPosts={workPosts} mechanics={mechanics} />}
-      {selectedVisit && <VisitModal visit={selectedVisit} setVisit={(value) => { setSelectedVisit(value); if (!value && partsVisitId) navigate('/visits', { replace: true }); }} tab={visitTab} setTab={setVisitTab} carData={editCarData} setCarData={setEditCarData} onSaveCar={saveCarData} scanRef={passportScanInputRef} onScan={scanExistingVisit} scanDraft={passportScanDraft} setScanDraft={setPassportScanDraft} onAcceptScan={acceptPassportScan} isScanning={isScanning} onPatch={patchVisit} onPrint={printPdf} onCancel={cancelVisit} catalogServices={catalogServices} selectedCatalogId={selectedCatalogId} setSelectedCatalogId={setSelectedCatalogId} showServiceForm={showServiceForm} setShowServiceForm={setShowServiceForm} newService={newService} setNewService={setNewService} onAddService={addService} onDeleteService={deleteService} onDeletePart={deletePart} onUpdatePartStatus={updatePartStatus} onUpdatePartAccount={updatePartAccount} onWriteOffPart={writeOffVisitPart} canManageStock={settings.permissions?.can_manage_inventory === true} editComment={editComment} setEditComment={setEditComment} showManualPartForm={showManualPartForm} setShowManualPartForm={setShowManualPartForm} manualPart={manualPart} setManualPart={setManualPart} onAddManualPart={addManualPart} recommendations={recommendations} showRecommendationForm={showRecommendationForm} setShowRecommendationForm={setShowRecommendationForm} newRecommendation={newRecommendation} setNewRecommendation={setNewRecommendation} onAddRecommendation={addRecommendation} onRecommendationDone={markRecommendationDone} onRecommendationPostpone={postponeRecommendation} onRecommendationUpdate={updateRecommendation} onRecommendationSchedule={scheduleRecommendationVisit} onRefreshRecommendations={fetchRecommendations} workflowInfo={workflowInfo} stoVisitStatuses={boardStatuses} stoStatusLabel={(key) => stoStatusLabel(boardStatuses, key)} onCopy={copyText} isStore={isStore} workPosts={workPosts} mechanics={mechanics} />}
+      {isCreatingVisit && <CreateVisitModal data={newVisitData} setData={setNewVisitData} onClose={() => { setIsCreatingVisit(false); setScanDraft(null); }} onSubmit={createVisit} onPlateBlur={handlePlateBlur} foundExisting={foundExisting} isScanning={isScanning} cameraRef={cameraInputRef} galleryRef={galleryInputRef} onScan={scanNewVisit} scanDraft={scanDraft} setScanDraft={setScanDraft} onAcceptScan={acceptNewScan} isStore={isStore} referencesLoading={referencesLoading} workPosts={workPosts} mechanics={mechanics} />}
+      {selectedVisit && <VisitModal visit={selectedVisit} setVisit={(value) => { setSelectedVisit(value); if (!value && partsVisitId) navigate('/visits', { replace: true }); }} tab={visitTab} setTab={setVisitTab} carData={editCarData} setCarData={setEditCarData} onSaveCar={saveCarData} scanRef={passportScanInputRef} onScan={scanExistingVisit} scanDraft={passportScanDraft} setScanDraft={setPassportScanDraft} onAcceptScan={acceptPassportScan} isScanning={isScanning} onPatch={patchVisit} onPrint={printPdf} onCancel={cancelVisit} catalogServices={catalogServices} selectedCatalogId={selectedCatalogId} setSelectedCatalogId={setSelectedCatalogId} showServiceForm={showServiceForm} setShowServiceForm={setShowServiceForm} newService={newService} setNewService={setNewService} onAddService={addService} onDeleteService={deleteService} onDeletePart={deletePart} onUpdatePartStatus={updatePartStatus} onUpdatePartAccount={updatePartAccount} onWriteOffPart={writeOffVisitPart} canManageStock={settings.permissions?.can_manage_inventory === true} referencesLoading={referencesLoading} editComment={editComment} setEditComment={setEditComment} showManualPartForm={showManualPartForm} setShowManualPartForm={setShowManualPartForm} manualPart={manualPart} setManualPart={setManualPart} onAddManualPart={addManualPart} recommendations={recommendations} showRecommendationForm={showRecommendationForm} setShowRecommendationForm={setShowRecommendationForm} newRecommendation={newRecommendation} setNewRecommendation={setNewRecommendation} onAddRecommendation={addRecommendation} onRecommendationDone={markRecommendationDone} onRecommendationPostpone={postponeRecommendation} onRecommendationUpdate={updateRecommendation} onRecommendationSchedule={scheduleRecommendationVisit} onRefreshRecommendations={fetchRecommendations} workflowInfo={workflowInfo} stoVisitStatuses={boardStatuses} stoStatusLabel={(key) => stoStatusLabel(boardStatuses, key)} onCopy={copyText} isStore={isStore} workPosts={workPosts} mechanics={mechanics} />}
       {confirmDialog && <ConfirmActionModal dialog={confirmDialog} onClose={() => setConfirmDialog(null)} />}
     </AppPage>
   );
@@ -973,6 +1023,7 @@ function CreateVisitModal({
   setScanDraft,
   onAcceptScan,
   isStore,
+  referencesLoading,
   workPosts,
   mechanics,
 }) {
@@ -1001,13 +1052,14 @@ function CreateVisitModal({
           {!isStore && (
             <div className="bg-blue-50 border border-blue-100 rounded-2xl p-4">
               <p className="text-[11px] font-black uppercase text-blue-500 tracking-widest mb-3">Пост і майстер</p>
+              {referencesLoading && <p role="status" className="mb-2 text-xs text-slate-500">Завантажуємо пости й майстрів…</p>}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <LabeledSelect label="Пост / підйомник" value={data.work_post} onChange={(v) => setData({ ...data, work_post: v })}>
+                <LabeledSelect label="Пост / підйомник" disabled={referencesLoading} value={data.work_post} onChange={(v) => setData({ ...data, work_post: v })}>
                   <option value="">Не обрано</option>
                   {arr(workPosts).filter((post) => post.is_active !== false).map((post) => <option key={post.id} value={post.id}>{workPostName(post)}</option>)}
                 </LabeledSelect>
 
-                <LabeledSelect label="Відповідальний майстер" value={data.responsible_mechanic} onChange={(v) => setData({ ...data, responsible_mechanic: v })}>
+                <LabeledSelect label="Відповідальний майстер" disabled={referencesLoading} value={data.responsible_mechanic} onChange={(v) => setData({ ...data, responsible_mechanic: v })}>
                   <option value="">Не обрано</option>
                   {arr(mechanics).filter((mechanic) => mechanic.is_active !== false).map((mechanic) => <option key={mechanic.id} value={mechanic.id}>{mechanicName(mechanic)}</option>)}
                 </LabeledSelect>
@@ -1029,7 +1081,7 @@ function CreateVisitModal({
           </div>
 
           <CarFields data={data} setData={setData} />
-          <button className="w-full bg-blue-600 text-white py-3.5 rounded-xl font-black uppercase text-xs">Створити візит</button>
+          <button disabled={referencesLoading} className="w-full bg-blue-600 text-white py-3.5 rounded-xl font-black uppercase text-xs disabled:opacity-50">Створити візит</button>
         </form>
       </div>
     </div>
@@ -1049,7 +1101,7 @@ const openDocumentPackage = (visit, isStore) => {
   }));
 };
 
-function VisitModal({ visit, setVisit, tab, setTab, carData, setCarData, onSaveCar, scanRef, onScan, scanDraft, setScanDraft, onAcceptScan, isScanning, onPatch, onPrint, onCancel, catalogServices, selectedCatalogId, setSelectedCatalogId, showServiceForm, setShowServiceForm, newService, setNewService, onAddService, onDeleteService, onDeletePart, onUpdatePartStatus, onUpdatePartAccount, onWriteOffPart, canManageStock, editComment, setEditComment, showManualPartForm, setShowManualPartForm, manualPart, setManualPart, onAddManualPart, recommendations, showRecommendationForm, setShowRecommendationForm, newRecommendation, setNewRecommendation, onAddRecommendation, onRecommendationDone, onRecommendationPostpone, onRecommendationUpdate, onRecommendationSchedule, onRefreshRecommendations, workflowInfo, stoVisitStatuses = fallbackStoVisitStatuses, stoStatusLabel = (key) => key, onCopy, isStore, workPosts, mechanics }) {
+function VisitModal({ visit, setVisit, tab, setTab, carData, setCarData, onSaveCar, scanRef, onScan, scanDraft, setScanDraft, onAcceptScan, isScanning, onPatch, onPrint, onCancel, catalogServices, selectedCatalogId, setSelectedCatalogId, showServiceForm, setShowServiceForm, newService, setNewService, onAddService, onDeleteService, onDeletePart, onUpdatePartStatus, onUpdatePartAccount, onWriteOffPart, canManageStock, referencesLoading, editComment, setEditComment, showManualPartForm, setShowManualPartForm, manualPart, setManualPart, onAddManualPart, recommendations, showRecommendationForm, setShowRecommendationForm, newRecommendation, setNewRecommendation, onAddRecommendation, onRecommendationDone, onRecommendationPostpone, onRecommendationUpdate, onRecommendationSchedule, onRefreshRecommendations, workflowInfo, stoVisitStatuses = fallbackStoVisitStatuses, stoStatusLabel = (key) => key, onCopy, isStore, workPosts, mechanics }) {
   const tabs = [
     ['overview','Огляд',Info,'Головна інформація'],
     ['passport','Техпаспорт',CarFront,'Авто, VIN, двигун'],
@@ -1098,7 +1150,7 @@ function VisitModal({ visit, setVisit, tab, setTab, carData, setCarData, onSaveC
     if (tab === 'passport') return <Passport carData={carData} setCarData={setCarData} onSave={onSaveCar} scanRef={scanRef} onScan={onScan} scanDraft={scanDraft} setScanDraft={setScanDraft} onAcceptScan={onAcceptScan} visit={visit}/>;
     if (tab === 'acceptance') return <VisitWorkflowPanel selectedGroup={group} lastVisit={visit} initialActive="acceptance" standalone/>;
     if (tab === 'diagnostic') return <VisitWorkflowPanel selectedGroup={group} lastVisit={visit} initialActive="diagnostic" standalone onDiagnosticSaved={() => onRefreshRecommendations?.(visit)}/>;
-    if (tab === 'works') return <Works visit={visit} catalogServices={catalogServices} selectedCatalogId={selectedCatalogId} setSelectedCatalogId={setSelectedCatalogId} showServiceForm={showServiceForm} setShowServiceForm={setShowServiceForm} newService={newService} setNewService={setNewService} onAddService={onAddService} onDeleteService={onDeleteService} mechanics={mechanics} isStore={isStore}/>;
+    if (tab === 'works') return <Works visit={visit} referencesLoading={referencesLoading} catalogServices={catalogServices} selectedCatalogId={selectedCatalogId} setSelectedCatalogId={setSelectedCatalogId} showServiceForm={showServiceForm} setShowServiceForm={setShowServiceForm} newService={newService} setNewService={setNewService} onAddService={onAddService} onDeleteService={onDeleteService} mechanics={mechanics} isStore={isStore}/>;
     if (tab === 'parts') return <Parts visit={visit} showForm={showManualPartForm} setShowForm={setShowManualPartForm} form={manualPart} setForm={setManualPart} onSubmit={onAddManualPart} onDelete={onDeletePart} onStatus={onUpdatePartStatus} onAccount={onUpdatePartAccount} stockActions={stockActions} searchUrl={!isStore ? visitPartsSearchUrl(visit.id) : ''}/>;
     if (tab === 'recommendations') return <VisitRecommendationsPanel recommendations={recommendations} showCreateForm={showRecommendationForm} setShowCreateForm={setShowRecommendationForm} createForm={newRecommendation} setCreateForm={setNewRecommendation} onCreate={onAddRecommendation} onDone={onRecommendationDone} onPostpone={onRecommendationPostpone} onUpdate={onRecommendationUpdate} onSchedule={onRecommendationSchedule}/>;
     return <Summary visit={visit} recommendations={recommendations} workflowInfo={workflowInfo} editComment={editComment} setEditComment={setEditComment} onSave={() => onPatch('comment', editComment)} mechanics={mechanics} isStore={isStore} stockActions={stockActions} />;
@@ -1200,11 +1252,11 @@ function VisitModal({ visit, setVisit, tab, setTab, carData, setCarData, onSaveC
                   <span className="hidden sm:inline-flex rounded-full bg-white/80 border border-blue-100 px-2 py-1 text-[10px] font-black uppercase text-blue-600">СТО</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-2">
-                  <LabeledSelect label="Пост / підйомник" value={visitWorkPostId(visit)} onChange={(v) => onPatch('work_post', v ? Number(v) : null)}>
+                  <LabeledSelect label="Пост / підйомник" disabled={referencesLoading} value={visitWorkPostId(visit)} onChange={(v) => onPatch('work_post', v ? Number(v) : null)}>
                     <option value="">Не обрано</option>
                     {arr(workPosts).filter((post) => post.is_active !== false).map((post) => <option key={post.id} value={post.id}>{workPostName(post)}</option>)}
                   </LabeledSelect>
-                  <LabeledSelect label="Відповідальний майстер" value={visitMechanicId(visit)} onChange={(v) => onPatch('responsible_mechanic', v ? Number(v) : null)}>
+                  <LabeledSelect label="Відповідальний майстер" disabled={referencesLoading} value={visitMechanicId(visit)} onChange={(v) => onPatch('responsible_mechanic', v ? Number(v) : null)}>
                     <option value="">Не обрано</option>
                     {arr(mechanics).filter((mechanic) => mechanic.is_active !== false).map((mechanic) => <option key={mechanic.id} value={mechanic.id}>{mechanicName(mechanic)}</option>)}
                   </LabeledSelect>
@@ -1427,6 +1479,7 @@ function OverviewRow({ label, value, strong, good, danger }) {
 function Passport({carData,setCarData,onSave,scanRef,onScan,scanDraft,setScanDraft,onAcceptScan,visit}){return <div className="space-y-4"><div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row gap-3 justify-between"><h3 className="font-black text-slate-800 flex gap-2 items-center"><ScanLine size={17}/> Скан техпаспорта</h3><button onClick={()=>scanRef.current?.click()} className="bg-blue-600 text-white rounded-xl px-4 py-3 text-xs font-black uppercase flex gap-2 justify-center"><Camera size={15}/> Сканувати</button><input ref={scanRef} type="file" accept="image/*" onChange={onScan} className="hidden"/></div>{scanDraft&&<ScanReviewCard data={scanDraft} setData={setScanDraft} onApply={onAcceptScan} onCancel={()=>setScanDraft(null)}/>}<CarFields data={carData} setData={setCarData}/><div className="grid grid-cols-1 md:grid-cols-2 gap-3"><InfoCard label="Держ. номер" value={visit.plate}/><InfoCard label="VIN" value={visit.vin_code || '—'}/></div><button onClick={onSave} className="w-full bg-blue-600 text-white rounded-xl py-3 text-xs font-black uppercase">Зберегти техпаспорт</button></div>}
 function Works({
   visit,
+  referencesLoading,
   catalogServices,
   selectedCatalogId,
   setSelectedCatalogId,
@@ -1509,8 +1562,8 @@ function Works({
         {!isStore && <InfoCard label="Майстрам" value={money(payrollTotal)} />}
       </div>
 
-      <button onClick={() => setShowServiceForm(!showServiceForm)} className="bg-blue-50 text-blue-700 rounded-xl px-4 py-3 text-xs font-black uppercase flex gap-2">
-        <Plus size={14} /> Додати роботу
+      <button disabled={referencesLoading} onClick={() => setShowServiceForm(!showServiceForm)} className="bg-blue-50 text-blue-700 rounded-xl px-4 py-3 text-xs font-black uppercase flex gap-2 disabled:opacity-50">
+        <Plus size={14} /> {referencesLoading ? 'Завантажуємо довідник…' : 'Додати роботу'}
       </button>
 
       {showServiceForm && (
@@ -1982,11 +2035,12 @@ function LabeledInput({label,value,onChange,type='text',required,hint,onBlur}){
     </label>
   );
 }
-function LabeledSelect({ label, value, onChange, children, hint }) {
+function LabeledSelect({ label, value, onChange, children, hint, disabled = false }) {
   return (
     <label className="block min-w-0">
       <span className="text-[11px] font-black uppercase text-slate-500 ml-1 block mb-1.5">{label}</span>
       <select
+        disabled={disabled}
         value={value || ''}
         onChange={(e) => onChange(e.target.value)}
         className="w-full min-h-[46px] bg-white border-2 border-slate-200 rounded-xl py-3 px-3 text-sm font-extrabold text-slate-800 outline-none focus:border-blue-500 focus:bg-white transition"

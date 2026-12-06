@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
 from django.utils import timezone
-from django.db import connection, transaction
+from django.db import DatabaseError, connection, transaction
 from django.db.models import Q
 from .models import (
     Company, Employee, WorkPost, Visit, ServiceCatalog, OrderPart, OrderService,
@@ -10,6 +10,7 @@ from .models import (
 )
 from .company_phones import normalize_company_phones
 from .subscriptions import subscription_payload
+from .visit_list_queries import load_legacy_visit_fields
 
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
@@ -68,6 +69,8 @@ class OrderPartSerializer(serializers.ModelSerializer):
         return max(int(quantity or 0), 0)
     def get_inventory_item(self, obj): return self._extra(obj)[1]
     def get_inventory_item_label(self, obj):
+        if hasattr(obj, '_visit_list_inventory_label'):
+            return obj._visit_list_inventory_label
         inventory_id = self._extra(obj)[1]
         if not inventory_id: return None
         try:
@@ -87,12 +90,16 @@ class OrderPartSerializer(serializers.ModelSerializer):
         supplier = getattr(obj, 'supplier_ref', None)
         if not supplier:
             return []
-        accounts = supplier.accounts.filter(is_active=True)
-        if getattr(obj, 'supplier_account_id', None):
-            accounts = supplier.accounts.filter(Q(is_active=True) | Q(id=obj.supplier_account_id))
+        selected_id = obj.supplier_account_id
+        if hasattr(supplier, '_visit_list_accounts'):
+            accounts = (account for account in supplier._visit_list_accounts
+                        if account.is_active or account.id == selected_id)
+        else:
+            accounts = supplier.accounts.filter(Q(is_active=True) | Q(id=selected_id) if selected_id else Q(is_active=True))
+            accounts = accounts.order_by('-is_default', 'name', 'id')
         return [
             {'id': account.id, 'name': account.name, 'is_default': account.is_default, 'is_active': account.is_active}
-            for account in accounts.order_by('-is_default', 'name', 'id')
+            for account in accounts
         ]
     def create(self, validated_data):
         instance = super().create(validated_data)
@@ -153,9 +160,12 @@ def _visit_finance(obj):
         parts_cost = sum(float(p.buy_price or 0) * float(p.quantity or 1) for p in obj.parts.all())
         services_total = sum(float(s.price or 0) * float(s.quantity or 1) for s in obj.services.all())
         mechanic_commission_total = sum(float(getattr(s, 'commission_amount', 0) or 0) for s in obj.services.all())
-        with connection.cursor() as cursor:
-            cursor.execute('SELECT COALESCE(SUM(amount), 0) FROM core_visitpayment WHERE visit_id=%s', [obj.id])
-            paid = float(cursor.fetchone()[0] or 0)
+        if hasattr(obj, '_visit_list_paid'):
+            paid = obj._visit_list_paid
+        else:
+            with connection.cursor() as cursor:
+                cursor.execute('SELECT COALESCE(SUM(amount), 0) FROM core_visitpayment WHERE visit_id=%s', [obj.id])
+                paid = float(cursor.fetchone()[0] or 0)
     except Exception:
         parts_total = parts_cost = services_total = mechanic_commission_total = 0
         paid = float(obj.prepayment_amount or 0)
@@ -166,6 +176,20 @@ def _visit_finance(obj):
     profit = parts_total - parts_cost + services_total
     profit_after_mechanics = profit - mechanic_commission_total
     return {'parts_total': round(parts_total, 2), 'services_total': round(services_total, 2), 'grand_total': round(total, 2), 'paid_amount': round(paid, 2), 'debt_amount': round(debt, 2), 'profit': round(profit, 2), 'mechanic_commission_total': round(mechanic_commission_total, 2), 'profit_after_mechanics': round(profit_after_mechanics, 2), 'margin': round((profit / total * 100) if total else 0, 1)}
+
+class VisitListSerializer(serializers.ListSerializer):
+    def to_representation(self, data):
+        if not self.context.get('batch_visit_list'):
+            return super().to_representation(data)
+        visits = list(data)
+        try:
+            load_legacy_visit_fields(visits)
+        except DatabaseError:
+            # Unmigrated legacy tables used to fall back in each field;
+            # maintain that behavior instead of failing the whole list.
+            pass
+        return super().to_representation(visits)
+
 
 class VisitSerializer(serializers.ModelSerializer):
     services = OrderServiceSerializer(many=True, read_only=True)
@@ -182,12 +206,27 @@ class VisitSerializer(serializers.ModelSerializer):
     class Meta:
         model = Visit
         fields = '__all__'
+        list_serializer_class = VisitListSerializer
         read_only_fields = ['company', 'created_at', 'updated_at', 'finance', 'payments', 'paid_amount', 'debt_amount', 'grand_total', 'work_post_name', 'responsible_mechanic_name', 'responsible_mechanic_username']
-    def get_finance(self, obj): return _visit_finance(obj)
-    def get_payments(self, obj): return _visit_payment_rows(obj.id)
-    def get_paid_amount(self, obj): return _visit_finance(obj)['paid_amount']
-    def get_debt_amount(self, obj): return _visit_finance(obj)['debt_amount']
-    def get_grand_total(self, obj): return _visit_finance(obj)['grand_total']
+
+    def to_representation(self, instance):
+        self._finance_summary = _visit_finance(instance)
+        try:
+            return super().to_representation(instance)
+        finally:
+            self._finance_summary = None
+
+    def _finance_for(self, obj):
+        return getattr(self, '_finance_summary', None) or _visit_finance(obj)
+
+    def get_finance(self, obj): return self._finance_for(obj).copy()
+    def get_payments(self, obj):
+        if hasattr(obj, '_visit_list_payment_rows'):
+            return obj._visit_list_payment_rows
+        return _visit_payment_rows(obj.id)
+    def get_paid_amount(self, obj): return self._finance_for(obj)['paid_amount']
+    def get_debt_amount(self, obj): return self._finance_for(obj)['debt_amount']
+    def get_grand_total(self, obj): return self._finance_for(obj)['grand_total']
     def get_work_post_name(self, obj): return obj.work_post.name if getattr(obj, 'work_post_id', None) and obj.work_post else ''
     def get_responsible_mechanic_name(self, obj):
         user = getattr(obj, 'responsible_mechanic', None)

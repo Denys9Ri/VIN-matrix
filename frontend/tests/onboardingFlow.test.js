@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { getOnboardingFlow, normalizeOnboardingStep, ONBOARDING_TOTAL_STEPS, resolveOnboardingStep, submitOnboardingFirstAction } from '../src/components/onboarding/onboardingFlow.js';
+import { getOnboardingRouteAction, getOnboardingFlow, normalizeOnboardingStep, ONBOARDING_TOTAL_STEPS, resolveOnboardingStep, submitOnboardingFirstAction } from '../src/components/onboarding/onboardingFlow.js';
 
 function payload({ business = false, profile = false, completed = false, type = 'sto', record = false, skipped = false } = {}) {
   return {
@@ -74,4 +74,27 @@ test('the wizard wires selection, navigation guards, and creation to the guarded
   assert.match(s, /if \(actionLock\.current\) return null/);
   assert.match(s, /ensureRequiredSteps\(\) \|\| flow\.firstActionReady/);
   assert.doesNotMatch(s, /action: 'first_action_done'/);
+});
+
+
+test('an onboarding result from the previous location cannot bounce a just-completed user', () => {
+  const token = 'test-session';
+  const oldCheck = { token, navigationKey: 'onboarding', required: true };
+  const workspace = { token, navigationKey: 'workspace', isOnboardingRoute: false, supportMode: false };
+  assert.equal(getOnboardingRouteAction({ ...workspace, check: oldCheck }), 'wait');
+  assert.equal(getOnboardingRouteAction({ ...workspace, check: { token, navigationKey: 'workspace', required: false } }), 'allow');
+  assert.equal(getOnboardingRouteAction({ ...workspace, check: { token, navigationKey: 'workspace', required: true } }), 'redirect');
+  assert.equal(getOnboardingRouteAction({ ...workspace, check: { ...oldCheck, token: 'old-session' } }), 'wait');
+  assert.equal(getOnboardingRouteAction({ ...workspace, check: oldCheck, supportMode: true }), 'allow');
+});
+
+test('a user who deferred can open optional setup without falsely marking the default mode chosen', () => {
+  const data = payload({ completed: true, type: 'store' });
+  data.state.setup_deferred = true;
+  const flow = getOnboardingFlow(data);
+  assert.equal(flow.configuredBusiness, 'store');
+  assert.equal(flow.selectedBusiness, null);
+  assert.equal(flow.completed.business, false);
+  assert.equal(resolveOnboardingStep('3', flow), 3);
+  assert.equal(resolveOnboardingStep('6', flow), 6);
 });

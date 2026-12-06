@@ -2,6 +2,8 @@ import json
 
 from django.db import connection, transaction
 from django.utils import timezone
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -111,7 +113,7 @@ def save_onboarding(company, state, is_completed=None):
         current = get_onboarding_row(company) or {'is_completed': False}
     completed = current.get('is_completed', False) if is_completed is None else bool(is_completed)
     now = timezone.now()
-    completed_at = now if completed else None
+    completed_at = (current.get('completed_at') or now) if completed else None
     with connection.cursor() as cursor:
         cursor.execute(
             f'''
@@ -308,6 +310,7 @@ class OnboardingView(APIView):
         repair_legacy_account(request.user)
         return get_user_company(request.user)
 
+    @method_decorator(never_cache)
     def get(self, request):
         company = self.get_company(request)
         if not company:
@@ -392,6 +395,18 @@ class OnboardingView(APIView):
             state['demo_seeded'] = False
             save_onboarding(company, state)
             return Response({'message': 'Демо-дані видалено.', **onboarding_payload(company, request)})
+        if action in {'complete', 'defer_setup'} and row['is_completed']:
+            return Response(onboarding_payload(company, request))
+        if action == 'defer_setup':
+            # Registration already provisions a company and contact details.
+            # Defer the wizard only; never change business mode or access rights.
+            if not company.name or not company.phone:
+                return Response({'error': 'Спочатку заповніть назву компанії та телефон.'}, status=400)
+            if not state.get('statuses_ready'):
+                seed_company_options(company)
+            state.update({'setup_deferred': True, 'statuses_ready': True})
+            save_onboarding(company, state, is_completed=True)
+            return Response({'message': 'Налаштування можна продовжити пізніше.', **onboarding_payload(company, request)})
         if action == 'complete':
             profile_ready = bool(company.name and company.phone)
             if not state.get('business_type_selected') or not profile_ready:

@@ -2,7 +2,8 @@ from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
-from apps.core.models import Category, Company, InventoryItem, OrderPart, ServiceCatalog, Supplier, VehicleRecommendation, Visit
+from apps.core.models import Category, Company, CompanyOption, Employee, InventoryItem, OrderPart, ServiceCatalog, Supplier, VehicleRecommendation, Visit
+from apps.core.onboarding_views import get_onboarding_row, initialize_onboarding
 
 
 @override_settings(SECRET_KEY='test-secret-key', DEBUG=False, ALLOWED_HOSTS=['testserver'])
@@ -205,3 +206,68 @@ class ApiSmokeTests(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         part.refresh_from_db()
         self.assertEqual(part.status, 'WAITING')
+
+
+@override_settings(SECRET_KEY='test-onboarding-secret-key', DEBUG=False, ALLOWED_HOSTS=['testserver'])
+class OnboardingDeferTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username='onboarding-owner')
+        self.company = Company.objects.create(
+            owner=self.owner, name='Existing Company', phone='+380501234567', business_type='store',
+        )
+        initialize_onboarding(self.company)
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.owner)
+
+    def defer(self):
+        return self.client.post('/api/onboarding/', {'action': 'defer_setup'}, format='json')
+
+    def test_skip_persists_without_changing_mode_and_settings_remain_available(self):
+        self.assertTrue(self.client.get('/api/onboarding/').data['onboarding_required'])
+        result = self.defer()
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertFalse(result.data['onboarding_required'])
+        self.assertTrue(result.data['state']['setup_deferred'])
+        self.assertTrue(result.data['show_checklist'])
+        self.assertFalse(result.data['state']['business_type_selected'])
+        self.assertTrue(CompanyOption.objects.filter(company=self.company, group='store_order_status').exists())
+
+        fresh = self.client.get('/api/onboarding/')
+        self.assertFalse(fresh.data['onboarding_required'])
+        self.assertIn('no-store', fresh['Cache-Control'])
+        self.company.refresh_from_db()
+        self.assertEqual(self.company.business_type, 'store')
+        self.assertEqual(self.company.name, 'Existing Company')
+        self.assertEqual(self.company.phone, '+380501234567')
+        self.assertEqual(self.defer().status_code, 200)
+
+        original_completion = get_onboarding_row(self.company)['completed_at']
+        edited = self.client.patch(
+            '/api/onboarding/', {'action': 'documents', 'document_signature': 'Service Owner'}, format='json',
+        )
+        self.assertEqual(edited.status_code, 200, edited.data)
+        self.assertFalse(edited.data['onboarding_required'])
+        self.assertEqual(edited.data['company']['document_signature'], 'Service Owner')
+        self.assertEqual(get_onboarding_row(self.company)['completed_at'], original_completion)
+
+    def test_skip_does_not_bypass_required_registration_details_or_owner_permissions(self):
+        mechanic = User.objects.create_user(username='onboarding-mechanic')
+        Employee.objects.create(user=mechanic, company=self.company, role='mechanic')
+        self.client.force_authenticate(user=mechanic)
+        self.assertEqual(self.defer().status_code, 403)
+        self.client.force_authenticate(user=self.owner)
+        self.company.phone = ''
+        self.company.save(update_fields=['phone'])
+        incomplete = self.defer()
+        self.assertEqual(incomplete.status_code, 400, incomplete.data)
+        self.assertFalse(get_onboarding_row(self.company)['is_completed'])
+
+    def test_guided_completion_still_requires_explicit_business_type(self):
+        pending = self.client.post('/api/onboarding/', {'action': 'complete'}, format='json')
+        self.assertEqual(pending.status_code, 400, pending.data)
+        chosen = self.client.patch('/api/onboarding/', {'action': 'business', 'business_type': 'sto'}, format='json')
+        self.assertEqual(chosen.status_code, 200, chosen.data)
+        done = self.client.post('/api/onboarding/', {'action': 'complete'}, format='json')
+        self.assertEqual(done.status_code, 200, done.data)
+        self.assertFalse(done.data['onboarding_required'])
+        self.assertFalse(done.data['state'].get('setup_deferred', False))

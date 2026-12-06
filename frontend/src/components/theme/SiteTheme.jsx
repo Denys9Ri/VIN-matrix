@@ -26,9 +26,9 @@ export function useSiteTheme() {
   return useContext(SiteThemeContext);
 }
 
-export function PublicThemeToggle() {
+export function PublicThemeToggle({ className = 'vm-public-theme-toggle' } = {}) {
   const { theme, toggleTheme } = useSiteTheme();
-  return <button type="button" className="vm-public-theme-toggle" onClick={toggleTheme}
+  return <button type="button" className={className} onClick={toggleTheme}
     aria-label={theme === 'dark' ? 'Увімкнути світлу тему' : 'Увімкнути темну тему'}
     aria-pressed={theme === 'dark'} title={theme === 'dark' ? 'Світла тема' : 'Темна тема'}>
     {theme === 'dark' ? <Sun size={20} aria-hidden="true"/> : <Moon size={20} aria-hidden="true"/>}

@@ -3,6 +3,7 @@ from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from apps.core.models import Category, Company, CompanyOption, Employee, InventoryItem, OrderPart, ServiceCatalog, Supplier, VehicleRecommendation, Visit
+from apps.core.onboarding_views import get_onboarding_row, initialize_onboarding
 
 
 @override_settings(SECRET_KEY='test-secret-key', DEBUG=False, ALLOWED_HOSTS=['testserver'])
